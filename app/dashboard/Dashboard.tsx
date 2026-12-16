@@ -11,6 +11,8 @@ import {dashboardStats,filterLeads,PHOTO_BUCKET,validatePhotoFile,photoPath,MARK
 import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
 // @ts-ignore
 import {validateAgencySettings,agencySettingsFrom,SUPPORTED_LANGUAGES,CURRENCIES,TIMEZONES} from '@/lib/agency.mjs';
+// @ts-ignore
+import {invitationState,canInviteRole,canManageMember,initials,memberStats,filterTeam} from '@/lib/team.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
@@ -21,7 +23,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -39,7 +41,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     db.auth.getSession().then(async({data:{session:s}})=>{
       setSession(s);
       if(s){const r=await fetch('/api/me',{headers:{Authorization:`Bearer ${s.access_token}`}}); const j=await r.json(); setMe(j);
-        const aid=j.memberships?.[0]?.agency_id; if(aid){setAgencyId(aid); await load(s.access_token,aid);}}
+        const aid=j.memberships?.[0]?.agency_id; db.rpc('touch_member_activity').then(()=>{},()=>{}); if(aid){setAgencyId(aid); await load(s.access_token,aid);}}
       setLoading(false);
     });},[load]);
   const refresh=useCallback(async()=>{if(session&&agencyId) await load(session.access_token,agencyId);},[session,agencyId,load]);
@@ -48,13 +50,21 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     window.addEventListener('focus',onFocus); document.addEventListener('visibilitychange',onVis);
     const t=setInterval(()=>{if(document.visibilityState==='visible')refresh();},30000);
     return ()=>{window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onVis);clearInterval(t);};},[refresh]);
-  async function api(method:string,resource:string,body?:any,id?:string){
-    if(!session||!agencyId){setMsg('Sign in and create an agency first.');return;}
-    const res=await fetch(`/api/crud/${resource}${id?`/${id}`:''}`,{method,headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:body?JSON.stringify({agency_id:agencyId,...body}):undefined});
+  async function apiFull(method:string,resource:string,body?:any,id?:string){
+    if(!session||!agencyId){setMsg('Sign in and create an agency first.');return null;}
+    const url=`/api/crud/${resource}${id?`/${id}`:''}${method==='DELETE'?`?agencyId=${agencyId}`:''}`;
+    const res=await fetch(url,{method,headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:body?JSON.stringify({agency_id:agencyId,...body}):undefined});
     const j=await res.json().catch(()=>({}));
-    if(!res.ok){const errs=j.errors&&typeof j.errors==='object'?Object.entries(j.errors).map(([k,v])=>`${k.charAt(0).toUpperCase()+k.slice(1)}: ${String(v).toLowerCase()}`).join('. '):'';setMsg(j.error||errs||'Could not save. Please check the form and try again.');return false;}
-    setMsg('Saved to your agency workspace.'); await load(session.access_token,agencyId); return true;
+    if(!res.ok){const errs=j.errors&&typeof j.errors==='object'?Object.entries(j.errors).map(([k,v])=>`${k.charAt(0).toUpperCase()+k.slice(1)}: ${String(v).toLowerCase()}`).join('. '):'';setMsg(j.error||errs||'Could not save. Please check the form and try again.');return null;}
+    setMsg(j.note||'Saved to your agency workspace.'); await load(session.access_token,agencyId); return j;
   }
+  async function api(method:string,resource:string,body?:any,id?:string){return !!(await apiFull(method,resource,body,id));}
+  const memberOptions=(data.members||[]).filter((m:any)=>!m.status||m.status==='active');
+  const assignSelect=(resource:string,row:any,field:string)=>(
+    <select aria-label='Assign agent' value={row[field]||''} disabled={role==='agent'&&row[field]!==session?.user?.id}
+      onChange={e=>api('PATCH',resource,{[field]:e.target.value||null},row.id)}>
+      <option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}
+    </select>);
   async function addProperty(){
     const title=String(form.title||'').trim(), area=String(form.parea||'').trim();
     if(!title||!area){setMsg(`Please type ${!title&&!area?'a title and an area':!title?'a title':'an area'} for the property — the grey text is only an example.`);return;}
@@ -179,7 +189,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <div className='actions'><select aria-label='Lead status' value={l.status} onChange={e=>api('PATCH','leads',{status:e.target.value},l.id)}>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select>
           <select aria-label='Assign agent' value={l.assigned_agent_id||''} onChange={e=>api('PATCH','leads',{assigned_agent_id:e.target.value||null},l.id)}><option value=''>Unassigned</option>{(data.members||[]).map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select>
           <a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp (you press send)</a>
-          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','leads',undefined,l.id)}>Delete</button></div></article>)}
+          {role!=='agent'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm('Delete this lead?')&&api('DELETE','leads',undefined,l.id)}>Delete</button>}</div></article>)}
         <h3 style={{marginTop:26}}>Add lead</h3><div className='form-grid'>
           <label>Name<input placeholder='Tenant name' onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <label>WhatsApp<input placeholder='+357… or +90…' onChange={e=>setForm({...form,phone:e.target.value})}/></label>
@@ -197,7 +207,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <div className='actions'><label className='btn btn-ghost btn-sm photo-add'>{uploading===p.id?'Uploading…':'Add photos'}<input type='file' accept='image/jpeg,image/png,image/webp,image/avif' multiple hidden disabled={uploading===p.id} onChange={e=>{uploadPhotos(p,e.target.files); e.target.value='';}}/></label>
           <select aria-label='Property status' value={p.status} onChange={e=>api('PATCH','properties',{status:e.target.value,available:e.target.value==='available'},p.id)}>{['draft','published','available','reserved','rented','sold','unavailable','archived'].map(x=><option key={x}>{x}</option>)}</select>
           {agency?.slug&&<button className='btn btn-ghost btn-sm' onClick={()=>{navigator.clipboard?.writeText(`${location.origin}/enquire/${agency.slug}?property=${p.id}`);setMsg('Property enquiry link copied.');}}>Copy enquiry link</button>}
-          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','properties',undefined,p.id)}>Delete</button></div></article>;})}
+          {assignSelect('properties',p,'assigned_agent_id')}{role!=='agent'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm('Delete this property?')&&api('DELETE','properties',undefined,p.id)}>Delete</button>}</div></article>;})}
         <h3 style={{marginTop:26}}>Add property</h3><p className='meta-note'>Title and area are required. Grey text is an example — type your own details. After adding a property, use “Add photos” on it (JPG/PNG/WebP/AVIF, max 5 MB each, up to 10 at a time).</p><div className='form-grid'>
           <label>Title *<input required placeholder='e.g. 2-bed near the marina' value={form.title||''} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Area *<input required placeholder='e.g. Limassol / Lefke' value={form.parea||''} onChange={e=>setForm({...form,parea:e.target.value})}/></label>
@@ -210,12 +220,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         {viewings.length===0?empty('No viewings yet. Request one for a lead.')
         :viewings.map((v:any)=>{const n=viewingNames(v,leadsAll,properties); return <article className='item' key={v.id}><div className='who'><b>{n.lead} — {n.property}</b><div className='meta'>{cyprusTime(v.time_utc)} · Status: {v.status}</div></div>
           <div className='actions'><select aria-label='Viewing status' value={v.status} onChange={e=>api('PATCH','viewings',{status:e.target.value},v.id)}>{['requested','proposed','pending_confirmation','confirmed','completed','cancelled','rescheduled','no-show'].map(s=><option key={s}>{s}</option>)}</select>
-          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','viewings',undefined,v.id)}>Delete</button></div></article>;})}
+          {assignSelect('viewings',v,'agent_id')}{role!=='agent'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm('Delete this viewing?')&&api('DELETE','viewings',undefined,v.id)}>Delete</button>}</div></article>;})}
         <h3 style={{marginTop:26}}>Request viewing</h3><div className='form-grid'>
           <label>Lead<select onChange={e=>setForm({...form,vlead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
           <label>Property<select onChange={e=>setForm({...form,vprop:e.target.value})}><option value=''>No property</option>{properties.map((x:any)=><option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
-          <label>Date & time (Cyprus)<input type='datetime-local' value={form.vtime||''} onChange={e=>setForm({...form,vtime:e.target.value})}/></label></div>
-          <button className='btn' disabled={!form.vlead||!form.vtime} onClick={()=>api('POST','viewings',{lead_id:form.vlead,property_id:form.vprop||null,time_utc:cyprusLocalToUtc(form.vtime),status:'requested'})}>Request viewing</button>
+          <label>Responsible agent<select value={form.vagent||''} onChange={e=>setForm({...form,vagent:e.target.value})}><option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select></label><label>Date & time (Cyprus)<input type='datetime-local' value={form.vtime||''} onChange={e=>setForm({...form,vtime:e.target.value})}/></label></div>
+          <button className='btn' disabled={!form.vlead||!form.vtime} onClick={()=>api('POST','viewings',{lead_id:form.vlead,property_id:form.vprop||null,agent_id:form.vagent||null,time_utc:cyprusLocalToUtc(form.vtime),status:'requested'})}>Request viewing</button>
           <p className='meta-note'>Reminders: email reminders are not active until Resend is configured — nothing is simulated as sent.</p></section>}
 
       {tab==='inbox'&&<section className='panel'><div className='panel-head'><h2>Inbox</h2><span className='pill'>Manual WhatsApp</span></div>
@@ -225,14 +235,44 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         {(data.messages||[]).slice(0,20).map((m:any)=><article className='item' key={m.id}><div className='who'><b>{m.direction}</b><div className='meta'>{m.body}</div></div><span className='pill pill-grey'>{m.delivery}</span></article>)}</section>}
 
       {tab==='team'&&<section className='panel'><div className='panel-head'><h2>Team</h2><span className='pill'>{(data.members||[]).length} members</span></div>
+        <p className='lede'>Owner: full control. Manager: runs operations and manages agents. Agent: works only records assigned to them. Permissions are enforced on the server and in the database — not just hidden here.</p>
+        <div className='toolbar'><label>Search team<input placeholder='Name, email, role…' value={teamQuery} onChange={e=>setTeamQuery(e.target.value)}/></label>
+        <label>Role filter<select value={teamRole} onChange={e=>setTeamRole(e.target.value)}><option value=''>All roles</option>{['owner','manager','agent'].map(r=><option key={r}>{r}</option>)}</select></label></div>
         {(data.members||[]).length===0?empty('No members loaded. Sign in to your agency.')
-        :(data.members||[]).map((m:any)=><article className='item' key={m.user_id}><div className='who'><b>{memberLabel(m,session?.user)}</b><div className='meta'>Role: {m.role}</div></div><span className='pill'>{m.role}</span></article>)}
-        <h3 style={{marginTop:26}}>Invite teammate</h3><div className='form-grid'>
-          <label>Email<input type='email' placeholder='agent@agency.com' onChange={e=>setForm({...form,inviteEmail:e.target.value})}/></label>
-          <label>Role<select onChange={e=>setForm({...form,inviteRole:e.target.value})}><option value='agent'>Agent</option><option value='manager'>Manager</option></select></label></div>
-          <button className='btn' disabled={!form.inviteEmail} onClick={async()=>{if(await api('POST','agency_invitations',{email:form.inviteEmail,role:form.inviteRole||'agent'}))setMsg('Invitation created — copy its link below and send it to your teammate. They must sign in with that email.');}}>Create invitation</button>
-          {(data.agency_invitations||[]).filter((i:any)=>!i.accepted_at).map((i:any)=><div className='item' key={i.id}><div className='who'><b>{i.email}</b><div className='meta'>{i.role} · pending</div></div><button className='btn btn-ghost btn-sm' onClick={()=>{navigator.clipboard?.writeText(`${location.origin}/invite?token=${i.token}`);setMsg('Invite link copied.');}}>Copy invite link</button></div>)}
-          <p className='meta-note'>Owners manage members and billing; managers run operations; agents work records. Only the owner can remove members (Team list, owner only).</p></section>}
+        :filterTeam(data.members||[],{query:teamQuery,role:teamRole}).length===0?empty('No team members match that search.')
+        :filterTeam(data.members||[],{query:teamQuery,role:teamRole}).map((m:any)=>{const st=memberStats(m,data); const actor={user_id:session?.user?.id,role}; const canManage=canManageMember(actor,m,'remove');
+          return <article className='item' key={m.user_id}>
+          <div className='who'><span className='avatar' aria-hidden='true'>{initials(m)}</span><b>{m.display_name||m.email||memberLabel(m,session?.user)}</b> <span className='pill'>{m.role}</span> <span className={`pill ${m.status==='suspended'?'pill-pink':'pill-grey'}`}>{m.status||'active'}</span>
+          <div className='meta'>{m.email||'Email not recorded'} · Joined {m.created_at?new Date(m.created_at).toLocaleDateString('en-GB'):'—'} · Last activity {m.last_active_at?new Date(m.last_active_at).toLocaleString('en-GB'):'not recorded yet'}</div>
+          <div className='meta'>Assigned: {st.leads} leads · {st.properties} properties · {st.viewings} viewings · {st.followUps} open follow-ups</div>
+          {selectedMember===m.user_id&&<div className='meta'>Member detail — role {m.role}, status {m.status||'active'}. {m.role==='owner'?'Full agency control, settings, team and billing.':m.role==='manager'?'Agency-wide operations, manages agents, cannot transfer ownership or delete the agency.':'Assigned leads, properties, viewings and follow-ups only.'}</div>}
+          </div>
+          <div className='actions'>
+            <button className='btn btn-ghost btn-sm' onClick={()=>setSelectedMember(selectedMember===m.user_id?'':m.user_id)}>{selectedMember===m.user_id?'Hide':'Details'}</button>
+            {canManage&&<select aria-label='Member role' value={m.role} onChange={e=>confirm(`Change ${m.email||'this member'} to ${e.target.value}?`)&&api('PATCH','members',{role:e.target.value},m.user_id)}>
+              {(role==='owner'?['manager','agent']:['agent']).map(r=><option key={r}>{r}</option>)}</select>}
+            {canManage&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm(`${m.status==='suspended'?'Reactivate':'Suspend'} ${m.email||'this member'}?`)&&api('PATCH','members',{status:m.status==='suspended'?'active':'suspended'},m.user_id)}>{m.status==='suspended'?'Reactivate':'Suspend'}</button>}
+            {canManage&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm(`Remove ${m.email||'this member'} from the agency? Their assigned records stay with the agency.`)&&api('DELETE','members',undefined,m.user_id)}>Remove</button>}
+          </div></article>;})}
+        {['owner','manager'].includes(role)?<>
+        <h3 style={{marginTop:26}}>Invite teammate</h3>
+        <p className='meta-note'>Invitation delivery: if no email provider is configured, nothing is emailed — you copy the secure invite link and send it yourself. Links expire in 14 days and work once, only for the invited email.</p>
+        <div className='form-grid'>
+          <label>Email<input type='email' placeholder='agent@agency.com' value={form.inviteEmail||''} onChange={e=>setForm({...form,inviteEmail:e.target.value})}/></label>
+          <label>Role<select value={form.inviteRole||'agent'} onChange={e=>setForm({...form,inviteRole:e.target.value})}><option value='agent'>Agent</option>{role==='owner'&&<option value='manager'>Manager</option>}</select></label></div>
+          <button className='btn' disabled={!form.inviteEmail||inviteBusy||!canInviteRole(role,form.inviteRole||'agent')} onClick={async()=>{setInviteBusy(true); const j=await apiFull('POST','agency_invitations',{email:form.inviteEmail,role:form.inviteRole||'agent'}); setInviteBusy(false); if(j) setForm((f:any)=>({...f,inviteEmail:''}));}}>{inviteBusy?'Creating…':'Create invitation'}</button>
+          <h3 style={{marginTop:26}}>Invitations</h3>
+          {(data.agency_invitations||[]).length===0?empty('No invitations yet.')
+          :(data.agency_invitations||[]).map((i:any)=>{const state=invitationState(i); return <div className='item' key={i.id}>
+            <div className='who'><b>{i.email}</b> <span className={`pill ${state==='pending'?'pill-hot':'pill-grey'}`}>{state}</span>
+            <div className='meta'>{i.role} · invited {i.created_at?new Date(i.created_at).toLocaleDateString('en-GB'):''} · expires {i.expires_at?new Date(i.expires_at).toLocaleDateString('en-GB'):''}{i.resend_count?` · resent ${i.resend_count}×`:''}</div></div>
+            <div className='actions'>
+              {state==='pending'&&<button className='btn btn-ghost btn-sm' onClick={()=>{navigator.clipboard?.writeText(`${location.origin}/invite?token=${i.token}`);setMsg('Invite link copied — send it to your teammate yourself. They must sign in with the invited email.');}}>Copy invite link</button>}
+              {(state==='pending'||state==='expired')&&<button className='btn btn-ghost btn-sm' onClick={async()=>{if(confirm('Resend? This creates a new link and the old link stops working.')) await apiFull('PATCH','agency_invitations',{action:'resend'},i.id);}}>Resend (new link)</button>}
+              {state==='pending'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm(`Revoke the invitation for ${i.email}?`)&&api('PATCH','agency_invitations',{action:'revoke'},i.id)}>Revoke</button>}
+            </div></div>;})}
+        </>:<p className='alert' role='status'>You can see the team directory. Only the owner or a manager can invite or manage members.</p>}
+        </section>}
 
       {tab==='analytics'&&<section className='panel'><div className='panel-head'><h2>Analytics</h2><span className='pill'>Real records</span></div>
         {[['Total enquiries',stats.totalEnquiries],['Qualified (50+)',stats.qualified],['High priority (80+)',stats.highPriority],['Confirmed viewings',stats.confirmedViewings],['Pending follow-ups',stats.pendingFollowUps]].map(([l,v]:any)=>{
@@ -285,11 +325,11 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>isFollowUpOpen(f)).length} open</span></div>
         {followUps.length===0?empty('Nothing due. You are all caught up.')
         :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{leadsAll.find((l:any)=>l.id===f.lead_id)?.name||'Lead'} · Due {cyprusTime(f.due_utc)} (Cyprus) · {followUpState(f)==='overdue'?'OVERDUE':followUpState(f)}</div></div>
-          <div className='actions'>{isFollowUpOpen(f)&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString()},f.id)}>Mark complete</button>}</div></article>)}<h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
+          <div className='actions'>{assignSelect('follow_ups',f,'assigned_agent_id')}{isFollowUpOpen(f)&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString()},f.id)}>Mark complete</button>}</div></article>)}<h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
           <label>Lead<select onChange={e=>setForm({...form,flead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
           <label>Due (Cyprus time)<input type='datetime-local' value={form.fdue||''} onChange={e=>setForm({...form,fdue:e.target.value})}/></label>
-          <label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
-          <button className='btn' disabled={!form.flead||!form.fdue} onClick={async()=>{const due=cyprusLocalToUtc(form.fdue); if(!due||new Date(due)<=new Date()){setMsg('Choose a future due date and time (Cyprus time) for the follow-up.');return;} if(await api('POST','follow_ups',{lead_id:form.flead,due_utc:due,message:form.fmsg||'Follow up',completed_at:null,sent_at:null})) setForm((f:any)=>({...f,fmsg:'',fdue:defaultLocalTime(new Date(),9)}));}}>Add follow-up</button></section>}
+          <label>Responsible agent<select value={form.fagent||''} onChange={e=>setForm({...form,fagent:e.target.value})}><option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select></label><label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
+          <button className='btn' disabled={!form.flead||!form.fdue} onClick={async()=>{const due=cyprusLocalToUtc(form.fdue); if(!due||new Date(due)<=new Date()){setMsg('Choose a future due date and time (Cyprus time) for the follow-up.');return;} if(await api('POST','follow_ups',{lead_id:form.flead,assigned_agent_id:form.fagent||null,due_utc:due,message:form.fmsg||'Follow up',completed_at:null,sent_at:null})) setForm((f:any)=>({...f,fmsg:'',fdue:defaultLocalTime(new Date(),9)}));}}>Add follow-up</button></section>}
     </main>
   </div>;
 }

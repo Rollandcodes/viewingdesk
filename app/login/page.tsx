@@ -15,7 +15,7 @@ export default function Login(){
       : await db.auth.signInWithPassword({email,password});
     setBusy('');
     setMsg(r.error?r.error.message:kind==='signin'?'Signed in. Opening your dashboard…':kind==='signup'?'Account created. If email confirmation is on, check your inbox, then sign in.':'Check your email for the link (also check spam).');
-    if(kind==='signin'&&!r.error) location.href='/dashboard';
+    if(kind==='signin'&&!r.error){const next=new URLSearchParams(location.search).get('next'); location.href=next&&next.startsWith('/')&&!next.startsWith('//')?next:'/dashboard';}
   }
   return <div className='auth'>
     <section className='auth-brand'>

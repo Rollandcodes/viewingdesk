@@ -55,8 +55,8 @@ test('expanded schema: tables, RLS, roles, RPC, no secrets',()=>{
   for(const r of Object.keys(CRUD_RESOURCES)) assert.ok(sql.includes(r)||r==='members',r);
 });
 test('API routes require bearer + RLS client, no service key in CRUD',()=>{
-  for(const f of ['../app/api/crud/[resource]/route.ts','../app/api/crud/[resource]/[id]/route.ts','../app/api/me/route.ts']){
+  for(const f of ['../app/api/crud/[resource]/route.ts','../app/api/crud/[resource]/[id]/route.ts','../app/api/crud/_shared.ts','../app/api/me/route.ts']){
     const s=fs.readFileSync(new URL(f,import.meta.url),'utf8');
-    assert.match(s,/userClient/); assert.doesNotMatch(s,/serviceClient|SERVICE_ROLE/);
+    assert.match(s,/userClient|requireMember/); assert.doesNotMatch(s,/serviceClient|SERVICE_ROLE/);
   }
 });
