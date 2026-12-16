@@ -1,0 +1,21 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {scopeData,dateRange,computeAnalytics,pctLabel,propertyPerformance,agentPerformance,actionCentre,activityTimeline,roleCards} from '../lib/analytics.mjs';
+import {createTenantStore} from '../lib/domain.mjs';
+const now=new Date('2026-12-16T12:00:00Z');
+const data={members:[{user_id:'o',role:'owner',email:'o@x'},{user_id:'a1',role:'agent',display_name:'Ana Agent'},{user_id:'a2',role:'agent',display_name:'Ben Agent'}],
+leads:[{id:'l1',agency_id:'A',name:'L1',status:'new',source:'public_form',property_id:'p1',assigned_agent_id:'a1',created_at:'2026-12-15T10:00:00Z'},
+{id:'l2',agency_id:'A',name:'L2',status:'contacted',source:'manual',property_id:'p1',assigned_agent_id:'a2',created_at:'2026-12-01T10:00:00Z'},
+{id:'l3',agency_id:'A',name:'L3',status:'closed',created_at:'2026-01-01T10:00:00Z'}],
+properties:[{id:'p1',agency_id:'A',title:'Flat',status:'available',assigned_agent_id:'a1',created_at:'2026-12-10T10:00:00Z'},{id:'p2',agency_id:'A',title:'House',status:'rented',created_at:'2026-12-10T10:00:00Z'}],
+viewings:[{id:'v1',agency_id:'A',lead_id:'l1',property_id:'p1',agent_id:'a1',status:'requested',time_utc:'2026-12-17T10:00:00Z',created_at:'2026-12-15T11:00:00Z'}],
+follow_ups:[{id:'f1',agency_id:'A',lead_id:'l1',assigned_agent_id:'a1',due_utc:'2026-12-15T09:00:00Z',created_at:'2026-12-14T09:00:00Z',message:'Call'}],
+agency_invitations:[{id:'i1',agency_id:'A',email:'new@x',role:'agent',created_at:'2026-12-15T09:00:00Z'}],conversations:[],messages:[],property_images:[],subscriptions:[]};
+test('agent scope assigned only, no invites/subs',()=>{const s=scopeData('agent','a1',data);assert.deepEqual(s.leads.map(l=>l.id),['l1']);assert.equal(s.agency_invitations.length,0);assert.equal(s.properties.length,1);});
+test('owner/manager agency-wide; agent performance gated',()=>{assert.equal(scopeData('manager','m',data).leads.length,3);assert.equal(agentPerformance(data,'agent').length,0);assert.ok(agentPerformance(data,'manager').find(x=>x.name==='Ana Agent'));});
+test('date filters + small sample guard',()=>{assert.equal(computeAnalytics(data,dateRange('7d',now),now).leads,1);assert.equal(computeAnalytics(data,dateRange('custom',now,{from:'2026-11-30',to:'2026-12-02'}),now).leads,1);assert.match(pctLabel(1,2),/Not enough data/);assert.equal(pctLabel(3,6),'50% (3/6)');});
+test('property performance incl zero enquiries',()=>{const p=propertyPerformance(data);assert.equal(p[0].enquiries,2);assert.equal(p.find(x=>x.id==='p2').enquiries,0);});
+test('action centre real items + tabs',()=>{const a=actionCentre(scopeData('agent','a1',data),now,'Asia/Famagusta');assert.ok(a.some(x=>x.kind==='Overdue follow-up'&&x.tab==='follow-ups'));assert.ok(a.some(x=>x.kind==='Viewing request awaiting action'));assert.ok(!a.some(x=>x.label==='L2'));});
+test('activity human names, agent no invitations',()=>{assert.ok(activityTimeline(data,'owner').some(e=>/Ana Agent/.test(e.text)));assert.ok(!activityTimeline(scopeData('agent','a1',data),'agent').some(e=>/invited/.test(e.text)));});
+test('role cards differ',()=>{assert.match(roleCards('agent','a1',scopeData('agent','a1',data),now)[0][1],/My assigned/);assert.match(roleCards('manager','m',data,now)[1][1],/Unassigned/);assert.match(roleCards('owner','o',data,now)[2][1],/Team size/);});
+test('cross-agency store isolation feeds analytics',()=>{const s=createTenantStore({members:[{agency_id:'A',user_id:'o',role:'owner'},{agency_id:'B',user_id:'o2',role:'owner'}],leads:[{id:'la',agency_id:'A',name:'A lead',phone:'+3571',status:'new',created_at:now.toISOString()},{id:'lb',agency_id:'B',name:'B lead',phone:'+3572',status:'new',created_at:now.toISOString()}]});assert.deepEqual(s.list('leads',{agencyId:'A',userId:'o'}).map(l=>l.id),['la']);assert.throws(()=>s.list('leads',{agencyId:'B',userId:'o'}),/Not a member/);});
+test('dashboard UI wires analytics/action/activity/filters',()=>{const ui=fs.readFileSync(new URL('../app/dashboard/Dashboard.tsx',import.meta.url),'utf8');for(const s of ['Action centre','Recent activity','DATE_PRESETS','Not enough data','Property performance','Agent performance','scopeData'])assert.ok(ui.includes(s),s);});
