@@ -1,5 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
+import './dashboard.css';
+import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing} from 'lucide-react';
 import {browserClient,supabaseConfigured} from '@/lib/supabase';
 // @ts-ignore pure JS shared with tests
 import {dashboardStats,filterLeads} from '@/lib/domain.mjs';
@@ -7,6 +9,7 @@ import {dashboardStats,filterLeads} from '@/lib/domain.mjs';
 import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
+const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
 const RES=['leads','properties','viewings','follow_ups','conversations','messages','members','subscriptions'];
 export default function Dashboard({initial='overview'}:{initial?:string}){
   const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
@@ -53,9 +56,9 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const empty=(t:string)=><div className='empty'>{t}</div>;
   return <div className='shell'>
     <aside className='sidebar'>
-      <a className='brand' href='/'>Viewing<span>Desk</span><small>by NorthStay</small></a>
+      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Tech</small></span></a>
       <nav className='side-nav' aria-label='Dashboard'>
-        {SECTIONS.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>go(id)}><span className='dot'/>{label}</button>)}
+        {SECTIONS.map(([id,label])=>{const Icon=ICONS[id]; return <button key={id} aria-pressed={tab===id} onClick={()=>go(id)}>{Icon&&<Icon size={17} aria-hidden='true'/>}{label}</button>;})}
       </nav>
       <div className='side-foot'>
         {agency&&<div className='side-user'><b>{agency.name}</b>{role} · {agency.slug}<br/>{session?.user?.email}</div>}
