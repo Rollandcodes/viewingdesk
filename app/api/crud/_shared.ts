@@ -61,8 +61,8 @@ export async function deliverInvitation(c:any,inv:any,origin:string){
   if(delivery.mode!=='email') return {delivery:'manual_copy_link',note:delivery.label};
   const {data:agency}=await c.db.from('agencies').select('name').eq('id',inv.agency_id).maybeSingle();
   const link=`${origin}/invite?token=${inv.token}`;
-  const r:any=await emailAlert(inv.email,`You are invited to ${agency?.name||'an agency'} on ViewingDesk`,
-    `You have been invited as ${inv.role}. Sign in with this email, then open your invitation link (expires in 14 days): ${link}`);
+  let r:any; try{ r=await emailAlert(inv.email,`You are invited to ${agency?.name||'an agency'} on ViewingDesk`,
+    `You have been invited as ${inv.role}. Sign in with this email, then open your invitation link (expires in 14 days): ${link}`); }catch{ r=null; }
   return r?.ok?{delivery:'email_sent',note:'Invitation email sent.'}:{delivery:'email_failed_copy_link',note:'Email provider did not accept the message — copy the invite link and send it yourself.'};
 }
 export {canInviteRole,canManageMember,normalizeEmail,invitationState,randomBytes};
