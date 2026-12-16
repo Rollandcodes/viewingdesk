@@ -1,4 +1,4 @@
-# ViewingDesk supervised pilot guide
+# ViewingDesk by NorthStay Studio — supervised pilot guide
 For founder + first agency. Production: https://viewingdesk.vercel.app
 1. Owner registers, verifies email, creates agency, selects correct market (Northern Cyprus +90/Asia-Famagusta OR Republic of Cyprus +357/Asia-Nicosia — distinct).
 2. Complete Settings profile/contact/languages; add first real property with photos.
