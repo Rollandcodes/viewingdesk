@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import './dashboard.css';
-import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing,Menu,X} from 'lucide-react';
+import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing,Menu,X,Bell,Inbox,CheckCheck,Archive} from 'lucide-react';
 import {browserClient,supabaseConfigured} from '@/lib/supabase';
 // @ts-ignore
 import {publicEnquiryUrl,qrImageUrl} from '@/lib/enquiry.mjs';
@@ -17,9 +17,11 @@ import {invitationState,canInviteRole,canManageMember,initials,memberStats,filte
 import {onboardingChecklist} from '@/lib/onboarding.mjs';
 // @ts-ignore
 import {scopeData,dateRange,computeAnalytics,propertyPerformance,agentPerformance,actionCentre,activityTimeline,roleCards,DATE_PRESETS} from '@/lib/analytics.mjs';
+// @ts-ignore
+import {relativeTime,NOTIFICATION_CATEGORIES,activityFromEvents} from '@/lib/notifications.mjs';
 
-export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
-const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
+export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
+const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
 const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions','agency_invitations'];
 export default function Dashboard({initial='overview'}:{initial?:string}){
   const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
@@ -27,7 +29,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -40,6 +42,8 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       if(!res.ok) setMsg(j.error||`Could not load ${r}`);
     }));
     setData(out);
+    const nr=await fetch(`/api/notifications?agencyId=${aid}`,{cache:'no-store',headers:{Authorization:`Bearer ${token}`}});
+    if(nr.ok)setNotifs(await nr.json());
   },[]);
   useEffect(()=>{const db=browserClient(); if(!db){setLoading(false);return;}
     db.auth.getSession().then(async({data:{session:s}})=>{
@@ -63,6 +67,14 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     setMsg(j.note||'Saved to your agency workspace.'); await load(session.access_token,agencyId); return j;
   }
   async function api(method:string,resource:string,body?:any,id?:string){return !!(await apiFull(method,resource,body,id));}
+  async function notifAction(action:string,id?:string,preferences?:any){
+    if(!session||!agencyId)return;
+    const res=await fetch('/api/notifications',{method:'PATCH',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agency_id:agencyId,action,id,preferences})});
+    const j=await res.json().catch(()=>({}));
+    if(!res.ok){setMsg(j.error||'Could not update notifications.');return;}
+    await refresh();
+  }
+  const unread=notifs?.unread||0;
   const memberOptions=(data.members||[]).filter((m:any)=>!m.status||m.status==='active');
   const assignSelect=(resource:string,row:any,field:string)=>(
     <select aria-label='Assign agent' value={row[field]||''} disabled={role==='agent'&&row[field]!==session?.user?.id}
@@ -108,7 +120,9 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const range=dateRange(preset,new Date(),custom);
   const an=computeAnalytics(scoped,range as any);
   const actions=actionCentre(scoped,new Date(),tz);
-  const activity=activityTimeline(scoped,role);
+  const visibleIds=new Set([...leadsAll,...properties,...viewings,...followUps].map((r:any)=>r.id));
+  const activity=[...(activityFromEvents as any)(notifs?.activity||[],data.members||[],role==='agent'?visibleIds:null),...activityTimeline(scoped,role)]
+    .sort((a:any,b:any)=>String(b.at).localeCompare(String(a.at))).slice(0,30);
   const checklist=onboardingChecklist({agency,data,role});
   const cards=roleCards(role,session?.user?.id,scoped,new Date(),tz);
   const statCards=[
@@ -132,6 +146,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     setMe((prev:any)=>({...prev,settingsMigrationPending:false,memberships:prev.memberships.map((x:any)=>x.agency_id===agencyId?{...x,agencies:{...x.agencies,...data}}:x)}));
     setSettings({...agencySettingsFrom(data),_agencyId:agencyId}); setSettingsErrors({});
     setMsg('Agency settings saved. Refresh the page — your values will still be here.');
+    if(session)fetch('/api/notifications',{method:'PATCH',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agency_id:agencyId,action:'settings_changed'})}).catch(()=>{});
   }
   async function uploadLogo(file:File|null){
     const db=browserClient(); if(!db||!agencyId||!file) return;
@@ -159,7 +174,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     </aside>
     <main className='content'>
       <div className='topbar'><div><p className='eyebrow'>Agency dashboard</p><h1>{SECTIONS.find(s=>s[0]===tab)?.[1]}</h1></div>
-      <div className='top-actions'><button className='btn btn-ghost btn-sm' onClick={refresh}>Refresh</button><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button><a className='btn btn-sm' href='/onboarding'>Create agency</a></div></div>
+      <div className='top-actions'><button className='btn btn-ghost btn-sm bell-btn' aria-label={`Notifications, ${unread} unread`} aria-expanded={notifOpen} onClick={()=>setNotifOpen(!notifOpen)}><Bell size={17} aria-hidden='true'/>{unread>0&&<span className='bell-count'>{unread>99?'99+':unread}</span>}</button><button className='btn btn-ghost btn-sm' onClick={refresh}>Refresh</button><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button><a className='btn btn-sm' href='/onboarding'>Create agency</a></div></div>
       {loading&&<p className='alert' role='status'>Loading your workspace…</p>}
       {!loading&&!supabaseConfigured&&<div className='banner'><div><b>Supabase is not configured</b><p>Set the public Supabase URL and publishable key to enable real agency data.</p></div></div>}
       {!loading&&supabaseConfigured&&!session&&<div className='banner'><div><b>Sign in to see your real leads</b><p>No sample data is shown. Your agency data is protected by row-level security.</p></div><a className='btn' href='/login'>Sign in</a></div>}
@@ -167,6 +182,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       {agency&&<div className='banner'><div><b>{agency.name} is connected</b><p>Role: {role} · Slug: {agency.slug} · Market: {marketLabel(agency.market)} · Metrics below come from your real Supabase records.</p></div><span className='pill pill-hot'>Live agency</span></div>}
       {memberships.length>1&&<label>Agency<select value={agencyId} onChange={async e=>{setAgencyId(e.target.value); if(session) await load(session.access_token,e.target.value);}}>{memberships.map((m:any)=><option key={m.agency_id} value={m.agency_id}>{m.agencies?.name||m.agency_id}</option>)}</select></label>}
       {msg&&<p className='alert' role='status'>{msg}</p>}
+      {notifOpen&&<section className='panel notif-panel' aria-label='Notifications'><div className='panel-head'><h2>Notifications</h2><div className='actions'><button className='btn btn-ghost btn-sm' onClick={()=>notifAction('mark_all_read')}><CheckCheck size={15}/> Mark all read</button><button className='btn btn-ghost btn-sm' onClick={()=>{setNotifOpen(false);go('notifications');}}>Open centre</button></div></div>
+      {notifs?.migrationPending&&<p className='alert' role='status'>Run migration 010 in Supabase to activate the notification centre.</p>}
+      {(notifs?.data||[]).length===0?empty('No notifications yet. New enquiries, assignments, viewings and follow-ups will appear here.')
+      :(notifs.data).slice(0,8).map((n:any)=><article className={`item notif${n.read_at?'':' unread'}`} key={n.id}><div className='who'><b>{n.title}</b> <span className='pill pill-grey'>{n.category||'enquiries'}</span><div className='meta'>{n.body} · {relativeTime(n.created_at)} · {new Date(n.created_at).toLocaleString('en-GB',{timeZone:tz})}</div></div>
+      <div className='actions'><button className='btn btn-ghost btn-sm' onClick={async()=>{await notifAction('read',n.id);setNotifOpen(false);go(n.link_tab||'overview');}}>Open</button>{!n.read_at&&<button className='btn btn-ghost btn-sm' onClick={()=>notifAction('read',n.id)}>Mark read</button>}<button className='btn btn-ghost btn-sm' aria-label='Archive notification' onClick={()=>notifAction('archive',n.id)}><Archive size={15}/></button></div></article>)}
+      <p className='meta-note'>{notifs?.delivery?.label||'In-app notifications only.'} Updates refresh automatically every 30 seconds.</p></section>}
 
       {tab==='overview'&&<>
         <p className='meta-note'>Signed in as {role||'member'} · times in {tz} · real agency records only.</p>
@@ -336,9 +357,23 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <button type='button' className='btn btn-ghost' disabled={!settingsDirty||savingSettings} onClick={()=>{setSettings({...agencySettingsFrom(agency),_agencyId:agencyId}); setSettingsErrors({}); setMsg('Settings changes discarded.');}}>Cancel</button>
         </div>
         </fieldset>
+        <h3>Notification preferences</h3>
+        <p className='meta-note'>In-app notifications for you in this agency. {notifs?.delivery?.label}</p>
+        <div className='lang-row'>{NOTIFICATION_CATEGORIES.map(([v,l]:any)=><label key={v} className='lang-check'><input type='checkbox' checked={notifs?.preferences?.[v]!==false} onChange={e=>notifAction('preferences',undefined,{...(notifs?.preferences||{}),[v]:e.target.checked})}/>{l}</label>)}</div>
         <div className='item'><div className='who'><b>Subscription</b><div className='meta'>{(data.subscriptions||[])[0]?`${data.subscriptions[0].plan} · ${data.subscriptions[0].status}`:'Starter trial · manual invoice during pilot'}</div></div><span className='pill'>€49 / €99</span></div>
         <p className='meta-note'>Data export/deletion: contact NorthStay Studio during pilot.</p></>
         :empty(loading?'Loading settings…':'Sign in and create an agency to manage settings.')}</section>}
+
+      {tab==='notifications'&&<section className='panel'><div className='panel-head'><h2>Notification centre</h2><span className='pill pill-hot'>{unread} unread</span></div>
+        <div className='toolbar'><label>Category<select value={notifCat} onChange={e=>setNotifCat(e.target.value)}><option value=''>All categories</option>{NOTIFICATION_CATEGORIES.map(([v,l]:any)=><option key={v} value={v}>{l}</option>)}</select></label>
+        <button className='btn btn-ghost btn-sm' onClick={()=>notifAction('mark_all_read')}><CheckCheck size={15}/> Mark all read</button></div>
+        {notifs?.migrationPending&&<p className='alert' role='status'>Run migration 010 in Supabase to activate notifications, preferences and activity events.</p>}
+        {(notifs?.data||[]).filter((n:any)=>!notifCat||(n.category||'enquiries')===notifCat).length===0?empty('No notifications in this category. Meaningful agency events will appear here — no fake alerts.')
+        :(notifs.data).filter((n:any)=>!notifCat||(n.category||'enquiries')===notifCat).map((n:any)=><article className={`item notif${n.read_at?'':' unread'}`} key={n.id}><div className='who'><b>{n.title}</b> <span className='pill pill-grey'>{n.category||'enquiries'}</span>{!n.read_at&&<span className='pill pill-hot'>Unread</span>}<div className='meta'>{n.body}<br/>{relativeTime(n.created_at)} · {new Date(n.created_at).toLocaleString('en-GB',{timeZone:tz})}</div></div>
+        <div className='actions'><button className='btn btn-ghost btn-sm' onClick={async()=>{await notifAction('read',n.id);go(n.link_tab||'overview');}}>Open record</button>{!n.read_at&&<button className='btn btn-ghost btn-sm' onClick={()=>notifAction('read',n.id)}>Mark read</button>}<button className='btn btn-ghost btn-sm' onClick={()=>notifAction('archive',n.id)}><Archive size={15}/> Archive</button></div></article>)}
+        <h3 style={{marginTop:26}}>Activity timeline</h3>
+        {activity.length===0?empty('No activity yet.'):activity.slice(0,20).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}
+        <p className='meta-note'>{notifs?.delivery?.label}</p></section>}
 
       {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>isFollowUpOpen(f)).length} open</span></div>
         {followUps.length===0?empty('Nothing due. You are all caught up.')
