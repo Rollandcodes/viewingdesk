@@ -13,6 +13,8 @@ import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
 import {validateAgencySettings,agencySettingsFrom,SUPPORTED_LANGUAGES,CURRENCIES,TIMEZONES} from '@/lib/agency.mjs';
 // @ts-ignore
 import {invitationState,canInviteRole,canManageMember,initials,memberStats,filterTeam} from '@/lib/team.mjs';
+// @ts-ignore
+import {scopeData,dateRange,computeAnalytics,propertyPerformance,agentPerformance,actionCentre,activityTimeline,roleCards,DATE_PRESETS} from '@/lib/analytics.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
@@ -23,7 +25,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -99,6 +101,13 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const leadsAll=data.leads||[], properties=data.properties||[], viewings=data.viewings||[], followUps=data.follow_ups||[];
   const leads=useMemo(()=>filterLeads(leadsAll,{status,query}),[leadsAll,status,query]);
   const stats=dashboardStats({leads:leadsAll,viewings,followUps});
+  const tz=agency?.timezone||marketConfig(agency?.market).timezone;
+  const scoped=scopeData(role,session?.user?.id,data);
+  const range=dateRange(preset,new Date(),custom);
+  const an=computeAnalytics(scoped,range as any);
+  const actions=actionCentre(scoped,new Date(),tz);
+  const activity=activityTimeline(scoped,role);
+  const cards=roleCards(role,session?.user?.id,scoped,new Date(),tz);
   const statCards=[
     [stats.totalEnquiries,'Total enquiries','All leads captured',''],[stats.newEnquiries,'New','Waiting for first reply','pink'],
     [stats.qualified,'Qualified','Score 50 or above',''],[stats.highPriority,'High priority','Score 80+ — reply first','sun'],
@@ -157,18 +166,15 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       {msg&&<p className='alert' role='status'>{msg}</p>}
 
       {tab==='overview'&&<>
-        <section className='stat-grid' aria-label='Key numbers'>{statCards.map(([num,lbl,sub,cls]:any)=><div key={lbl} className={`stat ${cls}`}><div className='num'>{num}</div><div className='lbl'>{lbl}</div><div className='sub'>{sub}</div></div>)}</section>
+        <p className='meta-note'>Signed in as {role||'member'} · times in {tz} · real agency records only.</p>
+        <section className='stat-grid' aria-label='Key numbers'>{cards.map(([num,lbl,sub]:any)=><div key={lbl} className='stat'><div className='num'>{num}</div><div className='lbl'>{lbl}</div><div className='sub'>{sub}</div></div>)}</section>
         <div className='grid-2'>
-          <section className='panel'><div className='panel-head'><h2>Reply first</h2><span className='pill pill-hot'>Hot leads</span></div>
-            {leadsAll.filter((l:any)=>(l.score??0)>=80).length===0?empty('No high-priority leads yet. New enquiries will appear here.')
-            :leadsAll.filter((l:any)=>(l.score??0)>=80).map((l:any)=><div className='item' key={l.id}><div className='who'><b>{l.name}</b><div className='meta'>{l.area} · €{l.budget}/month · {l.status}</div></div>
-              <div className='actions'><span className='pill pill-hot'>Score {l.score}</span><a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp reply</a></div></div>)}
-            <p className='meta-note'>WhatsApp opens pre-filled — you press send. Nothing is sent automatically.</p></section>
-          <section className='panel'><div className='panel-head'><h2>Next steps</h2></div><ol className='next-steps'>
-            <li><span className='n'>1</span><span><b>Add your properties</b> so enquiries match real listings.</span></li>
-            <li><span className='n'>2</span><span><b>Share your enquiry link</b> on WhatsApp, Instagram and listings.</span></li>
-            <li><span className='n'>3</span><span><b>Confirm viewings</b> — booked only after you confirm.</span></li>
-            <li><span className='n'>4</span><span><b>Clear follow-ups</b> due today.</span></li></ol></section>
+          <section className='panel'><div className='panel-head'><h2>Action centre</h2><span className='pill pill-hot'>{actions.length}</span></div>
+            {actions.length===0?empty('Nothing needs action right now. New enquiries, overdue follow-ups and viewing requests will appear here.')
+            :actions.slice(0,12).map((a:any,i:number)=><div className='item' key={i}><div className='who'><b>{a.kind}</b><div className='meta'>{a.label}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(a.tab)}>Open</button></div>)}</section>
+          <section className='panel'><div className='panel-head'><h2>Recent activity</h2></div>
+            {activity.length===0?empty('No activity yet. Enquiries, viewings and follow-ups will appear here.')
+            :activity.slice(0,12).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}</section>
         </div></>}
 
       {agency&&enquiryUrl&&<section className='panel'><div className='panel-head'><h2>Your public enquiry link</h2><span className='pill pill-hot'>Share this</span></div>
@@ -274,10 +280,16 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         </>:<p className='alert' role='status'>You can see the team directory. Only the owner or a manager can invite or manage members.</p>}
         </section>}
 
-      {tab==='analytics'&&<section className='panel'><div className='panel-head'><h2>Analytics</h2><span className='pill'>Real records</span></div>
-        {[['Total enquiries',stats.totalEnquiries],['Qualified (50+)',stats.qualified],['High priority (80+)',stats.highPriority],['Confirmed viewings',stats.confirmedViewings],['Pending follow-ups',stats.pendingFollowUps]].map(([l,v]:any)=>{
-          const max=Math.max(1,stats.totalEnquiries); return <div className='bar-row' key={l}><span>{l}</span><span className='bar'><i style={{width:`${Math.min(100,(v/max)*100)}%`}}/></span><span>{v}</span></div>;})}
-        <p className='meta-note'>Viewing conversion: {stats.viewingConversion}%. Charts update from your agency records only.</p></section>}
+      {tab==='analytics'&&<section className='panel'><div className='panel-head'><h2>Analytics</h2><span className='pill'>Real records · {role}</span></div>
+        <div className='toolbar'><label>Date range<select value={preset} onChange={e=>setPreset(e.target.value)}>{DATE_PRESETS.map(([v,l]:any)=><option key={v} value={v}>{l}</option>)}</select></label>
+        {preset==='custom'&&<><label>From<input type='date' onChange={e=>setCustom({...custom,from:e.target.value})}/></label><label>To<input type='date' onChange={e=>setCustom({...custom,to:e.target.value})}/></label></>}</div>
+        <section className='stat-grid'>{[[an.leads,'Enquiries in range'],[an.enquiryToContact,'Enquiry → contact'],[an.enquiryToViewing,'Enquiry → viewing'],[an.viewingCompletion,'Viewing completion'],[an.followUpCompletion,'Follow-up completion']].map(([v,l]:any)=><div className='stat' key={l}><div className='num' style={{fontSize:22}}>{v}</div><div className='lbl'>{l}</div></div>)}</section>
+        <p className='meta-note'>{an.definitions} Percentages are hidden as “Not enough data yet” below a denominator of 5 — never fabricated.</p>
+        <h3>Enquiries over time</h3>{an.enquiriesByDay.length===0?empty('No enquiries in this range.'):an.enquiriesByDay.map(([d,n]:any)=><div className='bar-row' key={d}><span>{d}</span><span className='bar'><i style={{width:`${Math.min(100,n/Math.max(1,...an.enquiriesByDay.map((x:any)=>x[1]))*100)}%`}}/></span><span>{n}</span></div>)}
+        <h3>Sources & lead status</h3>{[...an.sources.map(([k,n]:any)=>[`Source: ${k}`,n]),...an.statuses.map(([k,n]:any)=>[`Status: ${k}`,n])].map(([l,n]:any)=><div className='bar-row' key={l}><span>{l}</span><span className='bar'><i style={{width:`${an.leads?Math.min(100,n/an.leads*100):0}%`}}/></span><span>{n}</span></div>)}
+        <h3>Property performance</h3>{propertyPerformance(scoped).length===0?empty('No properties yet.'):propertyPerformance(scoped).map((p:any)=><div className='item' key={p.id}><div className='who'><b>{p.title}</b><div className='meta'>{p.status} · {p.enquiries} enquiries · {p.viewings} viewings{p.enquiries===0?' · no enquiries yet':''}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go('properties')}>Open</button></div>)}
+        {['owner','manager'].includes(role)&&<><h3>Agent performance</h3>{agentPerformance(scoped,role).map((a:any)=><div className='item' key={a.user_id}><div className='who'><b>{a.name}</b> <span className='pill'>{a.role}</span><div className='meta'>{a.leads} assigned leads · {a.contacted} contacted · {a.viewings} viewings ({a.completedViewings} completed) · {a.openFollowUps} open follow-ups</div></div></div>)}</>}
+        </section>}
 
       {tab==='settings'&&<section className='panel'><div className='panel-head'><h2>Agency settings</h2>{settingsDirty&&<span className='pill pill-pink'>Unsaved changes</span>}</div>
         {agency&&settings?<>
