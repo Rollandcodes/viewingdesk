@@ -22,3 +22,15 @@ test('ViewingDesk branding is By NorthStay Studio, never NorthStay Tech', () => 
   assert.match(nav, /by NorthStay Studio/);
   assert.match(home, /ViewingDesk is a product of NorthStay Studio/);
 });
+
+test('ViewingDesk logo is favicon, apple touch icon and OG image', () => {
+  const layout = readFileSync('app/layout.tsx', 'utf8');
+  assert.match(layout, /\/favicon\.svg/);
+  assert.match(layout, /\/apple-icon/);
+  assert.match(layout, /\/opengraph-image/);
+  const favicon = readFileSync('public/favicon.svg', 'utf8');
+  assert.match(favicon, /#0f1b2d/);
+  assert.match(favicon, /#f2b233/);
+  assert.match(readFileSync('app/icon.tsx', 'utf8'), /logoIconResponse\(512\)/);
+  assert.match(readFileSync('app/apple-icon.tsx', 'utf8'), /logoIconResponse\(180\)/);
+});
