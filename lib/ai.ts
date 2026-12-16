@@ -84,3 +84,33 @@ export async function generateFollowUpDraft({db,agencyId,context,kind,idempotenc
   }catch(e:any){await db.rpc('release_ai_reservation',{p_event_id:eventId,p_error_code:e.code||'provider_unavailable'}).catch(()=>{});
     return {...base,source:'unavailable',aiStatus:e.code||'provider_unavailable',draft:null,message:'AI is unavailable right now. No credits were settled; rule-based follow-ups remain available.'};}
 }
+
+// @ts-ignore pure JS core
+import {buildMatchPrompt,parseMatchExplanation} from './property-matching.mjs';
+export async function generateMatchExplanation({db,agencyId,lead,matches,idempotencyKey}:any){
+  const cfg=aiConfig(); const prompt=buildMatchPrompt(lead,matches);
+  const base={requiresApproval:true,neverAutoSent:true};
+  const v=validateAiInput(prompt,cfg);
+  if(!v.ok)return {...base,source:'unavailable',aiStatus:'invalid_input',error:v.error,explanation:null};
+  if(!cfg.configured)return {...base,source:'unavailable',aiStatus:'provider_key_missing',explanation:null,
+    message:'AI provider is not configured yet. Deterministic matching above still works; no AI explanation was fabricated.'};
+  const est=reserveEstimate(prompt.length,500);
+  const {data:reservation,error:reserveError}=await db.rpc('reserve_ai_credits',{p_agency_id:agencyId,p_feature:'property_matching',
+    p_estimated_credits:est,p_idempotency_key:idempotencyKey||crypto.randomUUID(),p_provider:cfg.provider,p_model:cfg.model});
+  if(reserveError){const exhausted=/insufficient|exhausted/i.test(reserveError.message||'');
+    return {...base,source:'unavailable',aiStatus:exhausted?'credits_exhausted':'ai_unavailable',explanation:null,
+      message:exhausted?'AI credits exhausted. Deterministic matching remains available.':'AI usage accounting is not available yet.'};}
+  const eventId=reservation?.id||reservation;
+  try{const provider=createAnthropicProvider({apiKey:process.env.ANTHROPIC_API_KEY,model:cfg.model});
+    const out=await provider.generate({system:'You explain deterministic property matches for agent review. Never invent availability, prices, features or viewing slots. Output JSON only.',prompt,maxOutputTokens:500});
+    const explanation=parseMatchExplanation(out.text);
+    if(!explanation)throw Object.assign(new Error('invalid output'),{code:'provider_invalid_output'});
+    const credits=creditsForTokens(out.inputTokens,out.outputTokens);
+    await db.rpc('settle_ai_usage',{p_event_id:eventId,p_input_tokens:out.inputTokens,p_output_tokens:out.outputTokens,
+      p_credits_consumed:credits,p_estimated_cost_usd:estimateCostUsd(out.inputTokens,out.outputTokens,cfg)});
+    return {...base,source:'ai-generated',aiStatus:'configured_not_tested',provider:out.provider,model:out.model,explanation,
+      usage:{inputTokens:out.inputTokens,outputTokens:out.outputTokens,credits}};
+  }catch(e:any){await db.rpc('release_ai_reservation',{p_event_id:eventId,p_error_code:e.code||'provider_unavailable'}).catch(()=>{});
+    return {...base,source:'unavailable',aiStatus:e.code||'provider_unavailable',explanation:null,
+      message:'AI is unavailable right now. No credits were settled; deterministic matching remains available.'};}
+}

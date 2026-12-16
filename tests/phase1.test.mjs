@@ -43,7 +43,7 @@ test('dashboard stats + lead filtering from real records',()=>{
   assert.equal(filterLeads(leads,{status:'closed'}).length,1);
 });
 test('expanded schema: tables, RLS, roles, RPC, no secrets',()=>{
-  const sql=fs.readFileSync(new URL('../supabase/migrations/002_phase1.sql',import.meta.url),'utf8')+fs.readFileSync(new URL('../supabase/migrations/006_pilot_readiness.sql',import.meta.url),'utf8');
+  const sql=fs.readFileSync(new URL('../supabase/migrations/002_phase1.sql',import.meta.url),'utf8')+fs.readFileSync(new URL('../supabase/migrations/006_pilot_readiness.sql',import.meta.url),'utf8')+fs.readFileSync(new URL('../supabase/migrations/013_property_candidates.sql',import.meta.url),'utf8');
   for(const t of ['profiles','property_images','lead_events','conversations','messages','agent_availability','notifications','consents','subscriptions','invoices','integrations','audit_logs'])
     assert.match(sql,new RegExp(`create table if not exists ${t}`),t);
   assert.match(sql,/enable row level security/);
