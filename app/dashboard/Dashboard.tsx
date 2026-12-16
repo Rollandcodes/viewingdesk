@@ -289,7 +289,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           </div></article>;})}
         {['owner','manager'].includes(role)?<>
         <h3 style={{marginTop:26}}>Invite teammate</h3>
-        <p className='meta-note'>Invitation delivery: if no email provider is configured, nothing is emailed — you copy the secure invite link and send it yourself. Links expire in 14 days and work once, only for the invited email.</p>
+        <p className='meta-note'>Invitation delivery: when Resend email is configured the invite is emailed automatically; Copy invite link always remains as fallback. If email is not configured or fails, nothing is emailed — copy the secure link and send it yourself. Links expire in 14 days and work once, only for the invited email.</p>
         <div className='form-grid'>
           <label>Email<input type='email' placeholder='agent@agency.com' value={form.inviteEmail||''} onChange={e=>setForm({...form,inviteEmail:e.target.value})}/></label>
           <label>Role<select value={form.inviteRole||'agent'} onChange={e=>setForm({...form,inviteRole:e.target.value})}><option value='agent'>Agent</option>{role==='owner'&&<option value='manager'>Manager</option>}</select></label></div>
