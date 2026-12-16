@@ -198,3 +198,5 @@
 .shell .notif-panel{border-color:#cfd5dc}
 .shell .notif.unread{background:var(--ambersoft);border-color:#ecd9a8}
 @media(max-width:860px){.shell .top-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.shell .bell-btn{min-height:48px}}
+.ai-panel{flex-basis:100%;border:1px solid var(--line,#ddd);border-radius:14px;padding:14px;margin-top:10px;display:grid;gap:8px}
+.ai-panel h4{margin:6px 0 0}.ai-panel textarea{width:100%}

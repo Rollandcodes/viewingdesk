@@ -29,7 +29,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [aiUsage,setAiUsage]=useState<any>(null); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -74,6 +74,11 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     if(!res.ok){setMsg(j.error||'Could not update notifications.');return;}
     await refresh();
   }
+  async function runLeadAssistant(lead:any){if(!session||!agencyId)return;setAiBusy(lead.id);setAiLead({leadId:lead.id});
+    const res=await fetch('/api/ai/lead-assistant',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agencyId,leadId:lead.id,replyKind:aiKind,idempotencyKey:crypto.randomUUID()})});
+    const j=await res.json().catch(()=>({}));setAiBusy('');
+    if(!res.ok){setMsg(j.error||'AI assistant unavailable.');setAiLead(null);return;}
+    setAiLead({leadId:lead.id,...j});setAiDraft(j.assistant?.replyDraft||'');}
   const unread=notifs?.unread||0;
   const memberOptions=(data.members||[]).filter((m:any)=>!m.status||m.status==='active');
   const assignSelect=(resource:string,row:any,field:string)=>(
@@ -223,7 +228,23 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <div className='actions'><select aria-label='Lead status' value={l.status} onChange={e=>api('PATCH','leads',{status:e.target.value},l.id)}>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select>
           <select aria-label='Assign agent' value={l.assigned_agent_id||''} onChange={e=>api('PATCH','leads',{assigned_agent_id:e.target.value||null},l.id)}><option value=''>Unassigned</option>{(data.members||[]).map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select>
           <a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp (you press send)</a>
-          {role!=='agent'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm('Delete this lead?')&&api('DELETE','leads',undefined,l.id)}>Delete</button>}</div></article>)}
+          {role!=='agent'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm('Delete this lead?')&&api('DELETE','leads',undefined,l.id)}>Delete</button>}
+          <button className='btn btn-ghost btn-sm' disabled={aiBusy===l.id} onClick={()=>aiLead?.leadId===l.id?setAiLead(null):runLeadAssistant(l)}>{aiBusy===l.id?'Thinking…':'AI assistant'}</button></div>
+          {aiLead?.leadId===l.id&&<div className='ai-panel'><b>AI Lead Assistant</b> <span className='pill pill-grey'>{aiLead.source==='ai-generated'?'AI-generated — review before use':(aiLead.aiStatus||'unavailable').replaceAll('_',' ')}</span>
+            {aiLead.message&&<p className='meta'>{aiLead.message}</p>}
+            {aiLead.assistant&&<><h4>Lead summary</h4><p>{aiLead.assistant.summary}</p>
+            <h4>Stated requirements</h4><p className='meta'>{(aiLead.assistant.requirements||[]).join(' · ')||'None stated yet'}</p>
+            <h4>Suggested next action</h4><p>{aiLead.assistant.nextAction}</p></>}
+            <h4>Qualification — missing information</h4><p className='meta'>{(aiLead.missing||[]).map((m:any)=>m.label).join(' · ')||'Nothing obvious missing'} (deterministic check, not a customer score)</p>
+            <h4>Property suggestions (your agency only)</h4>{(aiLead.matches||[]).length?(aiLead.matches||[]).map((m:any)=><p className='meta' key={m.id}><b>{m.title}</b> — {m.area||''} · status {m.status} · {(m.reasons||[]).join('; ')}</p>):<p className='meta'>No matching available properties in your agency yet.</p>}
+            <label>Reply draft type<select value={aiKind} onChange={e=>setAiKind(e.target.value)}>{[['initial_ack','Initial acknowledgement'],['availability','Availability enquiry'],['missing_details','Request missing details'],['viewing_invitation','Viewing invitation'],['viewing_confirmation_followup','Viewing confirmation follow-up'],['post_viewing_followup','Post-viewing follow-up']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
+            <button className='btn btn-ghost btn-sm' disabled={aiBusy===l.id} onClick={()=>runLeadAssistant(l)}>Regenerate</button>
+            {aiLead.assistant&&<><label>Suggested reply — editable, never auto-sent<textarea rows={5} value={aiDraft} onChange={e=>setAiDraft(e.target.value)}/></label>
+            <div className='actions'><button className='btn btn-teal btn-sm' onClick={()=>{navigator.clipboard?.writeText(aiDraft);setMsg('Draft copied. Review it before sending.');}}>Copy approved draft</button>
+            <a className='btn btn-ghost btn-sm' target='_blank' href={waLink(l.phone,aiDraft)}>Open WhatsApp with draft (you press send)</a></div></>}
+            {aiLead.usage&&<p className='meta'>AI usage: {aiLead.usage.credits} credit(s) · {aiLead.provider}/{aiLead.model}</p>}
+          </div>}
+          </article>)}
         <h3 style={{marginTop:26}}>Add lead</h3><div className='form-grid'>
           <label>Name<input placeholder='Tenant name' onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <label>WhatsApp<input placeholder='+357… or +90…' onChange={e=>setForm({...form,phone:e.target.value})}/></label>
