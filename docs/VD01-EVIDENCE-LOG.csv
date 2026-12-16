@@ -1,0 +1,27 @@
+test_id,date_cyprus,environment,acting_agency,acting_role,operation,target,expected,actual_status,actual_result,pass_fail,evidence_ref,notes
+VD01-SETUP,,,,,,,,,,,,"Agency A/B names+slugs, 6 accounts by role (no passwords), seed records created"
+VD01-R01,,production,A,owner,UI read all tabs,B records,none visible,,,,screenshot,
+VD01-R02,,production,B,owner,UI read all tabs,A records,none visible,,,,screenshot,
+VD01-R03,,production,A,agent,UI read,unassigned A + all B,none visible,,,,screenshot,
+VD01-A01,,production,A,owner,API GET leads,B agencyId,403,,,,console log,
+VD01-A02,,production,A,owner,API GET properties,B agencyId,403,,,,console log,
+VD01-A03,,production,A,owner,API GET members+invitations,B agencyId,403,,,,console log,
+VD01-A04,,production,A,owner,API POST lead into B,B agency_id,403 no row created,,,,console log + B UI check,
+VD01-A05,,production,A,owner,API PATCH property,B property id,403 unchanged,,,,console log + B UI check,
+VD01-A06,,production,A,owner,API DELETE lead,B lead id,403 still exists,,,,console log + B UI check,
+VD01-A07,,production,A,owner,API GET export,B agencyId,403,,,,console log,
+VD01-A08,,production,B,owner,API GET/POST/PATCH/DELETE/export,A ids,all 403,,,,console log,
+VD01-A09,,production,A,agent,API cross-agency + unassigned own, B ids / unassigned A lead,403,,,,console log,
+VD01-A10,,production,A,owner,PATCH own lead agency_id to B,own lead,stripped/rejected stays in A,,,,console log + UI,
+VD01-S01,,production,A,owner,API DELETE property_image,B image id,403 photo intact,,,,console log,note public-read bucket limitation
+VD01-I01,,production,B,agent,accept A invite wrong email,A invite,rejected,,,,screenshot,
+VD01-I02,,production,A,agent,reuse accepted invite,own invite,rejected,,,,screenshot,
+VD01-I03,,production,A,agent,open revoked invite,revoked invite,rejected,,,,screenshot,
+VD01-I04,,production,A,manager,invite manager,new invite,403,,,,screenshot,
+VD01-I05,,production,A,agent,invite anyone,new invite,403/no access,,,,screenshot,
+VD01-N01,,production,A,owner+manager+agent,notifications/activity after B events,B activity,nothing about B,,,,screenshot,
+VD01-N02,,production,A,agent,settings edit + PATCH B settings,settings,read-only / 403,,,,screenshot,
+VD01-W01,,production,A,owner,settings save refresh relogin,own settings,persists,,,,screenshot,
+VD01-W02,,production,A,owner,enquiry assign viewing follow-up notifications,own workflow,correct recipients read-state persists,,,,screenshot,
+VD01-M01,,production,A,agent,mobile drawer bottom-nav leads viewings notifications,phone,no overflow usable,,,,phone screenshot,
+VERDICT,,,,,,,,,,,,"VD-01 PASS only if all P0 rows pass; signed/dated by founder"
