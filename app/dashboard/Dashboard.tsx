@@ -21,17 +21,19 @@ import {scopeData,dateRange,computeAnalytics,propertyPerformance,agentPerformanc
 import {relativeTime,NOTIFICATION_CATEGORIES,activityFromEvents} from '@/lib/notifications.mjs';
 // @ts-ignore
 import {followUpBuckets,dashboardRecommendations,recommendedFollowUp,FOLLOWUP_DRAFT_KINDS} from '@/lib/smart-followups.mjs';
+// @ts-ignore
+import {matchForLead,searchProperties} from '@/lib/property-matching.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
-const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions','agency_invitations'];
+const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions','agency_invitations','lead_property_candidates'];
 export default function Dashboard({initial='overview'}:{initial?:string}){
   const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
   const [session,setSession]=useState<any>(null); const [me,setMe]=useState<any>(null);
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [aiUsage,setAiUsage]=useState<any>(null); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -41,7 +43,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     await Promise.all(RES.map(async r=>{
       const res=await fetch(`/api/crud/${r}?agencyId=${aid}`,{cache:'no-store',headers:{Authorization:`Bearer ${token}`}});
       const j=await res.json().catch(()=>({})); out[r]=res.ok?(j.data||[]):[];
-      if(!res.ok) setMsg(j.error||`Could not load ${r}`);
+      if(!res.ok&&r!=='lead_property_candidates') setMsg(j.error||`Could not load ${r}`);
     }));
     setData(out);
     const nr=await fetch(`/api/notifications?agencyId=${aid}`,{cache:'no-store',headers:{Authorization:`Bearer ${token}`}});
@@ -86,6 +88,15 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     const j=await res.json().catch(()=>({}));setAiBusy('');
     if(!res.ok){setMsg(j.error||'AI follow-up unavailable.');return;}
     setFuAi({leadId:lead.id,...j});setFuDraft(j.draft||'');}
+  async function runMatchExplain(lead:any){if(!session||!agencyId)return;setAiBusy('match-'+lead.id);
+    const res=await fetch('/api/ai/property-matching',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agencyId,leadId:lead.id,idempotencyKey:crypto.randomUUID()})});
+    const j=await res.json().catch(()=>({}));setAiBusy('');
+    if(!res.ok){setMsg(j.error||'Matching unavailable.');return;} setMatchAi({leadId:lead.id,...j});}
+  async function candidateAction(lead:any,m:any,feedback:string){
+    const existing=(data.lead_property_candidates||[]).find((c:any)=>c.lead_id===lead.id&&c.property_id===m.id);
+    const body={lead_id:lead.id,property_id:m.id,feedback,shared_at:feedback==='shared'?new Date().toISOString():existing?.shared_at||null};
+    if(existing) await api('PATCH','lead_property_candidates',body,existing.id);
+    else await api('POST','lead_property_candidates',body);}
   const unread=notifs?.unread||0;
   const memberOptions=(data.members||[]).filter((m:any)=>!m.status||m.status==='active');
   const assignSelect=(resource:string,row:any,field:string)=>(
@@ -240,7 +251,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <select aria-label='Assign agent' value={l.assigned_agent_id||''} onChange={e=>api('PATCH','leads',{assigned_agent_id:e.target.value||null},l.id)}><option value=''>Unassigned</option>{(data.members||[]).map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select>
           <a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp (you press send)</a>
           {role!=='agent'&&<button className='btn btn-ghost btn-sm' onClick={()=>confirm('Delete this lead?')&&api('DELETE','leads',undefined,l.id)}>Delete</button>}
-          <button className='btn btn-ghost btn-sm' disabled={aiBusy===l.id} onClick={()=>aiLead?.leadId===l.id?setAiLead(null):runLeadAssistant(l)}>{aiBusy===l.id?'Thinking…':'AI assistant'}</button></div>
+          <button className='btn btn-ghost btn-sm' disabled={aiBusy===l.id} onClick={()=>aiLead?.leadId===l.id?setAiLead(null):runLeadAssistant(l)}>{aiBusy===l.id?'Thinking…':'AI assistant'}</button><button className='btn btn-ghost btn-sm' onClick={()=>setMatchLead(matchLead===l.id?null:l.id)}>Property matches</button></div>
           {aiLead?.leadId===l.id&&<div className='ai-panel'><b>AI Lead Assistant</b> <span className='pill pill-grey'>{aiLead.source==='ai-generated'?'AI-generated — review before use':(aiLead.aiStatus||'unavailable').replaceAll('_',' ')}</span>
             {aiLead.message&&<p className='meta'>{aiLead.message}</p>}
             {aiLead.assistant&&<><h4>Lead summary</h4><p>{aiLead.assistant.summary}</p>
@@ -255,7 +266,25 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
             <a className='btn btn-ghost btn-sm' target='_blank' href={waLink(l.phone,aiDraft)}>Open WhatsApp with draft (you press send)</a></div></>}
             {aiLead.usage&&<p className='meta'>AI usage: {aiLead.usage.credits} credit(s) · {aiLead.provider}/{aiLead.model}</p>}
           </div>}
-          </article>)}
+{matchLead===l.id&&(()=>{const matching=matchForLead(l,data.properties||[],data.lead_property_candidates||[]);
+            const card=(m:any)=><article className='item' key={m.id}><div className='who'><b>{m.title}</b> <span className='pill'>{m.category} match · {m.score}%</span>
+              <div className='meta'>{m.area||''} · {m.currency} {m.amount??'—'} · status {m.status} · {m.bedrooms??'—'} bed / {m.bathrooms??'—'} bath{m.feedback?` · feedback: ${m.feedback}`:''}</div>
+              <div className='meta'>✓ {(m.satisfied||[]).join('; ')||'No criteria confirmed'}{(m.notSatisfied||[]).length?` · ✗ ${m.notSatisfied.join('; ')}`:''}{(m.missingInfo||[]).length?` · Missing: ${m.missingInfo.join(', ')}`:''}</div></div>
+              <div className='actions'><button className='btn btn-ghost btn-sm' onClick={()=>go('properties')}>Open property</button>
+              <select aria-label='Match feedback' value={m.feedback||'candidate'} onChange={e=>candidateAction(l,m,e.target.value)}>{[['candidate','Save candidate'],['relevant','Relevant'],['not_suitable','Not suitable'],['shared','Shared with lead'],['rejected','Lead rejected'],['more_info','Lead wants more info']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select>
+              <button className='btn btn-ghost btn-sm' onClick={()=>api('POST','follow_ups',{lead_id:l.id,property_id:m.id,message:`Follow up on ${m.title}`,due_utc:cyprusLocalToUtc(defaultLocalTime(new Date(),9))})}>Create follow-up</button>
+              <button className='btn btn-ghost btn-sm' onClick={()=>{setForm((f:any)=>({...f,vlead:l.id,vprop:m.id}));go('viewings');}}>Request viewing</button></div></article>;
+            return <div className='ai-panel'><b>Property matching</b> <span className='pill pill-grey'>Deterministic · your agency only</span>
+              <p className='meta'>Known: {matching.criteria.known.map((c:any)=>c.label).join(', ')||'none'} · Missing: {matching.criteria.missing.map((c:any)=>c.label).join(', ')||'none'}</p>
+              <h4>Strong matches</h4>{matching.strong.length?matching.strong.map(card):<p className='meta'>{matching.noStrongReason} {matching.relaxSuggestions.join(' ')}</p>}
+              <h4>Near matches</h4>{matching.near.length?matching.near.map(card):<p className='meta'>No near matches.</p>}
+              <button className='btn btn-ghost btn-sm' disabled={aiBusy==='match-'+l.id} onClick={()=>runMatchExplain(l)}>{aiBusy==='match-'+l.id?'Thinking…':'AI explanation + draft'}</button>
+              {matchAi?.leadId===l.id&&<>{matchAi.message&&<p className='meta'>{matchAi.message}</p>}
+              {matchAi.explanation&&<><p>{matchAi.explanation.explanation}</p><p className='meta'>Trade-offs: {(matchAi.explanation.tradeoffs||[]).join(' · ')}</p>
+              <p className='meta'>Ask: {(matchAi.explanation.clarifyingQuestions||[]).join(' · ')}</p>
+              <label>Recommendation draft — editable, never auto-sent<textarea rows={4} defaultValue={matchAi.explanation.recommendationDraft}/></label></>}</>}
+            </div>;})()}
+                    </article>)}
         <h3 style={{marginTop:26}}>Add lead</h3><div className='form-grid'>
           <label>Name<input placeholder='Tenant name' onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <label>WhatsApp<input placeholder='+357… or +90…' onChange={e=>setForm({...form,phone:e.target.value})}/></label>
@@ -264,9 +293,14 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <label>Language<select onChange={e=>setForm({...form,language:e.target.value})}><option value='en'>English</option><option value='tr'>Türkçe</option><option value='ru'>Русский</option><option value='el'>Ελληνικά</option></select></label>
         </div><button className='btn' onClick={()=>api('POST','leads',{name:form.name,phone:form.phone,area:form.area,budget:form.budget,language:form.language||'en',status:'new',source:'manual'})}>Add lead</button></section>}
 
-      {tab==='properties'&&<section className='panel'><div className='panel-head'><h2>Properties</h2><span className='pill'>{properties.length} listed</span></div>
+      {tab==='properties'&&<section className='panel'><div className='panel-head'><h2>Properties</h2><span className='pill'>{searchProperties(properties,propFilters).length} shown</span></div>
+        <div className='toolbar'><label>Search<input placeholder='Title, area, type…' value={propFilters.query||''} onChange={e=>setPropFilters({...propFilters,query:e.target.value})}/></label>
+        <label>Rent/sale<select value={propFilters.listing_type||''} onChange={e=>setPropFilters({...propFilters,listing_type:e.target.value})}><option value=''>All</option><option value='rent'>Rent</option><option value='sale'>Sale</option></select></label>
+        <label>Status<select value={propFilters.status||''} onChange={e=>setPropFilters({...propFilters,status:e.target.value})}><option value=''>All statuses</option>{['draft','published','available','reserved','rented','sold','unavailable','archived'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label>Max price<input type='number' min='0' value={propFilters.maxPrice||''} onChange={e=>setPropFilters({...propFilters,maxPrice:e.target.value})}/></label>
+        <label>Min bedrooms<input type='number' min='0' value={propFilters.bedrooms||''} onChange={e=>setPropFilters({...propFilters,bedrooms:e.target.value})}/></label></div>
         {properties.length===0?empty('No properties yet. Add your first listing below.')
-        :properties.map((p:any)=>{const photos=(data.property_images||[]).filter((i:any)=>i.property_id===p.id); return <article className='item' key={p.id}><div className='who'><b>{p.title}</b> <span className={`pill ${p.status==='published'?'':'pill-grey'}`}>{p.status}</span>
+        :searchProperties(properties,propFilters).map((p:any)=>{const photos=(data.property_images||[]).filter((i:any)=>i.property_id===p.id); return <article className='item' key={p.id}><div className='who'><b>{p.title}</b> <span className={`pill ${p.status==='published'?'':'pill-grey'}`}>{p.status}</span>
           <div className='meta'>{p.area} · €{p.rent}/month · {p.bedrooms} bed · {p.listing_type} · {photos.length} photo{photos.length===1?'':'s'}</div>
           {photos.length>0&&<div className='photo-row'>{photos.map((img:any)=><figure key={img.id} className='photo-thumb'><img src={photoUrl(img.storage_path)} alt={img.alt_text||p.title} loading='lazy'/><button type='button' aria-label='Remove photo' onClick={()=>deletePhoto(img)}>×</button></figure>)}</div>}
           </div>

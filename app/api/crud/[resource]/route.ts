@@ -31,7 +31,7 @@ export async function POST(req:Request,{params}:{params:Promise<{resource:string
   const aErr=await checkAssignment(c,resource,body,actor); if(aErr) return aErr.error;
   const errors=validateRecord(resource,body);
   if(Object.keys(errors).length) return NextResponse.json({errors},{status:400});
-  if(['leads','properties','viewings','follow_ups','property_images'].includes(resource)) body.created_by=c.user.id;
+  if(['leads','properties','viewings','follow_ups','property_images','lead_property_candidates'].includes(resource)) body.created_by=c.user.id;
   if(resource==='leads'){const s=scoreLead({...body,moveIn:body.move_in,preferredViewingTime:body.preferred_viewing_time}); body.score=s.score; body.score_reasons=s.reasons; body.priority=s.priority;}
   let {data,error}=await c.db.from(c.cfg.table).insert(body).select().single();
   if(error&&/created_by|assigned_agent_id|revoked_at|column/i.test(error.message)){
