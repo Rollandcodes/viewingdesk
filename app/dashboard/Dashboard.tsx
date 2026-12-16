@@ -3,6 +3,8 @@ import {useCallback,useEffect,useMemo,useState} from 'react';
 import './dashboard.css';
 import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing} from 'lucide-react';
 import {browserClient,supabaseConfigured} from '@/lib/supabase';
+// @ts-ignore
+import {publicEnquiryUrl,qrImageUrl} from '@/lib/enquiry.mjs';
 // @ts-ignore pure JS shared with tests
 import {dashboardStats,filterLeads,PHOTO_BUCKET,validatePhotoFile,photoPath} from '@/lib/domain.mjs';
 // @ts-ignore
@@ -21,6 +23,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
+  const enquiryUrl=agency?.slug&&typeof window!=='undefined'?publicEnquiryUrl(window.location.origin,agency.slug):'';
   const load=useCallback(async(token:string,aid:string)=>{
     const out:any={};
     await Promise.all(RES.map(async r=>{
@@ -124,6 +127,15 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
             <li><span className='n'>4</span><span><b>Clear follow-ups</b> due today.</span></li></ol></section>
         </div></>}
 
+      {agency&&enquiryUrl&&<section className='panel'><div className='panel-head'><h2>Your public enquiry link</h2><span className='pill pill-hot'>Share this</span></div>
+        <div style={{display:'flex',gap:18,flexWrap:'wrap',alignItems:'center'}}>
+          <img src={qrImageUrl(enquiryUrl,180)} alt='QR code for your enquiry form' width={140} height={140}/>
+          <div style={{flex:1,minWidth:240}}><p className='meta'>Tenants scan or tap, fill the form, and the lead lands in your Leads tab. No account needed for them.</p>
+          <p style={{wordBreak:'break-all',fontWeight:700}}>{enquiryUrl}</p>
+          <div className='actions'><button className='btn btn-teal btn-sm' onClick={()=>{navigator.clipboard?.writeText(enquiryUrl);setMsg('Enquiry link copied.');}}>Copy link</button>
+          <a className='btn btn-ghost btn-sm' target='_blank' href={enquiryUrl}>Open form</a>
+          <a className='btn btn-ghost btn-sm' href={qrImageUrl(enquiryUrl,600)} download='viewingdesk-qr.png' target='_blank'>Download QR</a></div></div>
+        </div></section>}
       {tab==='leads'&&<section className='panel'><div className='panel-head'><h2>Leads</h2><span className='pill'>{leads.length} shown</span></div>
         <div className='toolbar'><label>Search<input placeholder='Name, area…' value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <label>Status filter<select value={status} onChange={e=>setStatus(e.target.value)}><option value=''>All statuses</option>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select></label></div>
