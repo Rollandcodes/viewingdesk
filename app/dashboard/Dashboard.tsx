@@ -9,6 +9,8 @@ import {publicEnquiryUrl,qrImageUrl} from '@/lib/enquiry.mjs';
 import {dashboardStats,filterLeads,PHOTO_BUCKET,validatePhotoFile,photoPath,MARKETS,marketLabel,marketConfig,memberLabel,isFollowUpOpen,followUpState,cyprusLocalToUtc,defaultLocalTime,viewingNames} from '@/lib/domain.mjs';
 // @ts-ignore
 import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
+// @ts-ignore
+import {validateAgencySettings,agencySettingsFrom,SUPPORTED_LANGUAGES,CURRENCIES,TIMEZONES} from '@/lib/agency.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
@@ -18,7 +20,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [session,setSession]=useState<any>(null); const [me,setMe]=useState<any>(null);
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
-  const [uploading,setUploading]=useState('');
+  const [uploading,setUploading]=useState(''); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
   const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
@@ -92,7 +94,33 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     [stats.qualified,'Qualified','Score 50 or above',''],[stats.highPriority,'High priority','Score 80+ — reply first','sun'],
     [stats.pendingFollowUps,'Pending follow-ups','Due or overdue','pink'],[stats.viewingRequests,'Viewing requests','Awaiting confirmation','navy'],
     [stats.confirmedViewings,'Confirmed viewings','Booked by the agency',''],[`${stats.viewingConversion}%`,'Viewing conversion','Enquiries to viewings','navy']];
-  const go=(id:string)=>{setTab(id); history.replaceState(null,'',id==='overview'?'/dashboard':`/dashboard/${id}`);};
+  useEffect(()=>{ if(agency&&agencyId) setSettings((prev:any)=>prev&&prev._agencyId===agencyId?prev:{...agencySettingsFrom(agency),_agencyId:agencyId}); },[agencyId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settingsDirty=!!(settings&&agency&&JSON.stringify({...settings,_agencyId:undefined})!==JSON.stringify(agencySettingsFrom(agency)));
+  useEffect(()=>{ if(!settingsDirty) return; const h=(e:BeforeUnloadEvent)=>{e.preventDefault();}; window.addEventListener('beforeunload',h); return ()=>window.removeEventListener('beforeunload',h); },[settingsDirty]);
+  const setSetting=(k:string,v:any)=>{setSettings((p:any)=>({...p,[k]:v})); setSettingsErrors((e:any)=>({...e,[k]:undefined}));};
+  async function saveSettings(){
+    const db=browserClient(); if(!db||!agencyId||!settings) return;
+    if(!['owner','manager'].includes(role)){setMsg('Only the agency owner or a manager can change settings.');return;}
+    const v=validateAgencySettings(settings);
+    if(!v.ok){setSettingsErrors(v.errors); setMsg('Please fix the highlighted settings fields.'); return;}
+    setSavingSettings(true);
+    const {data,error}=await db.from('agencies').update({...v.value,updated_at:new Date().toISOString()}).eq('id',agencyId).select().single();
+    setSavingSettings(false);
+    if(error){setMsg(/logo_url|description|contact_email|website|supported_languages|column/i.test(error.message)?'Settings profile fields are not in the database yet — run migration 008 in Supabase, then save again.':`Could not save settings: ${error.message}`);return;}
+    setMe((prev:any)=>({...prev,settingsMigrationPending:false,memberships:prev.memberships.map((x:any)=>x.agency_id===agencyId?{...x,agencies:{...x.agencies,...data}}:x)}));
+    setSettings({...agencySettingsFrom(data),_agencyId:agencyId}); setSettingsErrors({});
+    setMsg('Agency settings saved. Refresh the page — your values will still be here.');
+  }
+  async function uploadLogo(file:File|null){
+    const db=browserClient(); if(!db||!agencyId||!file) return;
+    const bad=validatePhotoFile(file); if(bad){setMsg(`Logo: ${bad}`);return;}
+    const path=photoPath(agencyId,'logo',file,`${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
+    const up=await db.storage.from(PHOTO_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+    if(up.error){setMsg(`Logo upload failed: ${up.error.message}`);return;}
+    setSetting('logo_url',db.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl);
+    setMsg('Logo uploaded — press Save settings to keep it.');
+  }
+  const go=(id:string)=>{ if(settingsDirty&&id!==tab&&!confirm('You have unsaved settings changes. Leave without saving?')) return; setTab(id); history.replaceState(null,'',id==='overview'?'/dashboard':`/dashboard/${id}`);};
   async function signOut(){await browserClient()?.auth.signOut(); location.href='/login';}
   const empty=(t:string)=><div className='empty'>{t}</div>;
   return <div className='shell'>
@@ -211,12 +239,48 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           const max=Math.max(1,stats.totalEnquiries); return <div className='bar-row' key={l}><span>{l}</span><span className='bar'><i style={{width:`${Math.min(100,(v/max)*100)}%`}}/></span><span>{v}</span></div>;})}
         <p className='meta-note'>Viewing conversion: {stats.viewingConversion}%. Charts update from your agency records only.</p></section>}
 
-      {tab==='settings'&&<section className='panel'><div className='panel-head'><h2>Settings</h2></div>
-        {agency?<><div className='item'><div className='who'><b>{agency.name}</b><div className='meta'>Slug: {agency.slug} · Market: {marketLabel(agency.market)} · Language: {agency.default_language||'en'} · Timezone: {agency.timezone||marketConfig(agency.market).timezone||'Asia/Nicosia'} · Currency: {agency.currency||'EUR'}</div></div><span className='pill pill-hot'>{role}</span></div>
+      {tab==='settings'&&<section className='panel'><div className='panel-head'><h2>Agency settings</h2>{settingsDirty&&<span className='pill pill-pink'>Unsaved changes</span>}</div>
+        {agency&&settings?<>
+        {me?.settingsMigrationPending&&<p className='alert' role='status'>Profile fields need migration 008 in Supabase before logo, description, contact email, website and languages can save.</p>}
+        {!['owner','manager'].includes(role)&&<p className='alert' role='status'>You can view these settings. Only the owner or a manager can change them.</p>}
+        <fieldset disabled={!['owner','manager'].includes(role)||savingSettings} className='settings-form'>
+        <h3>Profile</h3>
+        <div className='form-grid'>
+          <label>Agency name *<input value={settings.name} onChange={e=>setSetting('name',e.target.value)}/>{settingsErrors.name&&<span className='field-error'>{settingsErrors.name}</span>}</label>
+          <label>Office location<input placeholder='e.g. Lefke / Limassol' value={settings.location} onChange={e=>setSetting('location',e.target.value)}/></label>
+          <label>Office address<input value={settings.address} onChange={e=>setSetting('address',e.target.value)}/></label>
+          <label>Website<input placeholder='https://…' value={settings.website} onChange={e=>setSetting('website',e.target.value)}/>{settingsErrors.website&&<span className='field-error'>{settingsErrors.website}</span>}</label>
+        </div>
+        <label>Description<textarea rows={3} maxLength={1000} placeholder='What your agency does, in a sentence or two.' value={settings.description} onChange={e=>setSetting('description',e.target.value)}/></label>
+        <div className='logo-row'>{settings.logo_url?<img src={settings.logo_url} alt='Agency logo preview'/>:<span className='logo-empty'>No logo</span>}
+          <div><label>Logo URL<input placeholder='https://…' value={settings.logo_url} onChange={e=>setSetting('logo_url',e.target.value)}/>{settingsErrors.logo_url&&<span className='field-error'>{settingsErrors.logo_url}</span>}</label>
+          <label className='btn btn-ghost btn-sm photo-add'>Upload logo<input type='file' accept='image/jpeg,image/png,image/webp,image/avif' hidden onChange={e=>{uploadLogo(e.target.files?.[0]||null); e.target.value='';}}/></label></div></div>
+        <h3>Contact</h3>
+        <div className='form-grid'>
+          <label>Contact email<input type='email' value={settings.contact_email} onChange={e=>setSetting('contact_email',e.target.value)}/>{settingsErrors.contact_email&&<span className='field-error'>{settingsErrors.contact_email}</span>}</label>
+          <label>Phone / WhatsApp ({marketConfig(settings.market).phonePrefix})<input placeholder={settings.market==='republic_of_cyprus'?'+357 …':'+90 …'} value={settings.phone} onChange={e=>setSetting('phone',e.target.value)}/>{settingsErrors.phone&&<span className='field-error'>{settingsErrors.phone}</span>}</label>
+          <label>Public enquiry URL<input readOnly value={enquiryUrl}/></label>
+          <label>Operating hours<input placeholder='e.g. Mon–Sat 09:00–18:00' value={settings.operating_hours_note} onChange={e=>setSetting('operating_hours_note',e.target.value)}/></label>
+        </div>
+        <h3>Market &amp; regional</h3>
+        <div className='form-grid'>
+          <label>Operating market *<select value={settings.market} onChange={e=>{const m=e.target.value; setSettings((p:any)=>({...p,market:m,timezone:marketConfig(m).timezone,currency:marketConfig(m).currency}));}}><option value='' disabled>Choose market</option>{Object.entries(MARKETS).map(([v,c]:any)=><option key={v} value={v}>{c.label} ({c.phonePrefix})</option>)}</select>{settingsErrors.market&&<span className='field-error'>{settingsErrors.market}</span>}</label>
+          <label>Currency<select value={settings.currency} onChange={e=>setSetting('currency',e.target.value)}>{CURRENCIES.map((c:string)=><option key={c}>{c}</option>)}</select></label>
+          <label>Timezone<select value={settings.timezone} onChange={e=>setSetting('timezone',e.target.value)}>{TIMEZONES.map((t:string)=><option key={t}>{t}</option>)}</select></label>
+          <label>Default language<select value={settings.default_language} onChange={e=>setSetting('default_language',e.target.value)}>{SUPPORTED_LANGUAGES.filter(([v]:any)=>settings.supported_languages.includes(v)).map(([v,l]:any)=><option key={v} value={v}>{l}</option>)}</select></label>
+        </div>
+        <p className='meta-note'>Supported languages</p>
+        <div className='lang-row'>{SUPPORTED_LANGUAGES.map(([v,l]:any)=><label key={v} className='lang-check'><input type='checkbox' checked={settings.supported_languages.includes(v)} onChange={e=>setSetting('supported_languages',e.target.checked?[...settings.supported_languages,v]:settings.supported_languages.filter((x:string)=>x!==v))}/>{l}</label>)}</div>
+        {settingsErrors.supported_languages&&<span className='field-error'>{settingsErrors.supported_languages}</span>}
+        <p className='meta-note'>Northern Cyprus (+90, Asia/Famagusta) and Republic of Cyprus (+357, Asia/Nicosia) are distinct markets — choosing one does not mean you operate in the other. Slug: {agency.slug} (enquiry link name, unchanged here).</p>
+        <div className='actions settings-actions'>
+          <button type='button' className='btn' disabled={!settingsDirty||savingSettings} onClick={saveSettings}>{savingSettings?'Saving…':'Save settings'}</button>
+          <button type='button' className='btn btn-ghost' disabled={!settingsDirty||savingSettings} onClick={()=>{setSettings({...agencySettingsFrom(agency),_agencyId:agencyId}); setSettingsErrors({}); setMsg('Settings changes discarded.');}}>Cancel</button>
+        </div>
+        </fieldset>
         <div className='item'><div className='who'><b>Subscription</b><div className='meta'>{(data.subscriptions||[])[0]?`${data.subscriptions[0].plan} · ${data.subscriptions[0].status}`:'Starter trial · manual invoice during pilot'}</div></div><span className='pill'>€49 / €99</span></div>
-        <div className='form-grid'><label>Market<select value={agency.market||''} disabled={!['owner','manager'].includes(role)} onChange={async e=>{const m=e.target.value; const db=browserClient(); if(!db||!agencyId)return; const {error}=await db.from('agencies').update({market:m,timezone:marketConfig(m).timezone,currency:marketConfig(m).currency}).eq('id',agencyId); if(error){setMsg(`Could not save market: ${error.message}`);return;} setMe((prev:any)=>({...prev,memberships:prev.memberships.map((x:any)=>x.agency_id===agencyId?{...x,agencies:{...x.agencies,market:m,timezone:marketConfig(m).timezone,currency:marketConfig(m).currency}}:x)})); setMsg(`Market saved: ${marketLabel(m)}. The two Cyprus markets stay configured separately.`);}}><option value='' disabled>Choose market</option>{Object.entries(MARKETS).map(([v,c]:any)=><option key={v} value={v}>{c.label} ({c.phonePrefix})</option>)}</select></label></div>
-        <p className='meta-note'>Northern Cyprus and Republic of Cyprus are distinct markets with separate timezone/phone configuration — never treated as one jurisdiction. Data export/deletion: contact NorthStay Studio during pilot.</p></>
-        :empty('Sign in and create an agency to manage settings.')}</section>}
+        <p className='meta-note'>Data export/deletion: contact NorthStay Studio during pilot.</p></>
+        :empty(loading?'Loading settings…':'Sign in and create an agency to manage settings.')}</section>}
 
       {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>isFollowUpOpen(f)).length} open</span></div>
         {followUps.length===0?empty('Nothing due. You are all caught up.')
