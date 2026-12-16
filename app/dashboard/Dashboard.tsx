@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import './dashboard.css';
-import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing,Menu,X,Bell,Inbox,CheckCheck,Archive} from 'lucide-react';
+import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing,Menu,X,Bell,Inbox,CheckCheck,Archive,Sparkles} from 'lucide-react';
 import {browserClient,supabaseConfigured} from '@/lib/supabase';
 // @ts-ignore
 import {publicEnquiryUrl,qrImageUrl} from '@/lib/enquiry.mjs';
@@ -23,9 +23,11 @@ import {relativeTime,NOTIFICATION_CATEGORIES,activityFromEvents} from '@/lib/not
 import {followUpBuckets,dashboardRecommendations,recommendedFollowUp,FOLLOWUP_DRAFT_KINDS} from '@/lib/smart-followups.mjs';
 // @ts-ignore
 import {matchForLead,searchProperties} from '@/lib/property-matching.mjs';
+// @ts-ignore
+import {buildTimeline,COMM_KINDS,COMM_TONES} from '@/lib/communication.mjs';
 
-export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
-const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
+export const SECTIONS:[string,string][]=[['overview','Overview'],['ai','AI'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
+const ICONS:Record<string,any>={overview:LayoutDashboard,ai:Sparkles,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
 const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions','agency_invitations','lead_property_candidates'];
 export default function Dashboard({initial='overview'}:{initial?:string}){
   const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
@@ -33,7 +35,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [aiUsage,setAiUsage]=useState<any>(null); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [commLead,setCommLead]=useState(''); const [commKind,setCommKind]=useState('initial_response'); const [commTone,setCommTone]=useState('professional'); const [commLang,setCommLang]=useState(''); const [commText,setCommText]=useState(''); const [commAi,setCommAi]=useState<any>(null); const [commFilters,setCommFilters]=useState<any>({}); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -97,6 +99,21 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     const body={lead_id:lead.id,property_id:m.id,feedback,shared_at:feedback==='shared'?new Date().toISOString():existing?.shared_at||null};
     if(existing) await api('PATCH','lead_property_candidates',body,existing.id);
     else await api('POST','lead_property_candidates',body);}
+  async function runCommunication(action:string){const lead=leadsAll.find((l:any)=>l.id===commLead)||leadsAll[0]; if(!session||!agencyId||!lead){setMsg('Choose a lead first.');return;} setAiBusy('comm-'+action);
+    const res=await fetch('/api/ai/communication',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agencyId,leadId:lead.id,action,kind:commKind,tone:commTone,language:commLang||undefined,text:commText,idempotencyKey:crypto.randomUUID()})});
+    const j=await res.json().catch(()=>({})); setAiBusy('');
+    if(!res.ok){setMsg(j.error||'Communication assistant unavailable.');return;}
+    setCommAi({leadId:lead.id,...j});
+    if(j.result?.draft)setCommText(j.result.draft); if(j.result?.translation)setCommText(j.result.translation);}
+  async function logMessage(direction:string,delivery:string){const lead=leadsAll.find((l:any)=>l.id===commLead)||leadsAll[0];
+    if(!lead||!commText.trim()){setMsg('Choose a lead and write a message first.');return;}
+    let conv=(data.conversations||[]).find((c:any)=>c.lead_id===lead.id&&c.channel===(direction==='internal'?'internal':'whatsapp_manual'));
+    if(!conv){const created=await apiFull('POST','conversations',{lead_id:lead.id,channel:direction==='internal'?'internal':'whatsapp_manual',status:'open'});
+      conv=created?.data||created; if(!conv?.id){setMsg('Could not create conversation — internal notes need migration 014 in Supabase.');return;}}
+    const ok=await api('POST','messages',{conversation_id:conv.id,direction,body:commText.trim(),delivery,
+      language:commLang||lead.language||'en',sent_by:direction==='inbound'?null:session?.user?.id,
+      property_id:lead.property_id||null,ai_generated:commAi?.source==='ai-generated'});
+    if(ok)setMsg(direction==='internal'?'Internal note saved — not sent to the customer.':delivery==='recorded_sent'?'Recorded as sent by you — no provider delivery confirmation.':'Message logged.');}
   const unread=notifs?.unread||0;
   const memberOptions=(data.members||[]).filter((m:any)=>!m.status||m.status==='active');
   const assignSelect=(resource:string,row:any,field:string)=>(
@@ -153,7 +170,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     [stats.qualified,'Qualified','Score 50 or above',''],[stats.highPriority,'High priority','Score 80+ — reply first','sun'],
     [stats.pendingFollowUps,'Pending follow-ups','Due or overdue','pink'],[stats.viewingRequests,'Viewing requests','Awaiting confirmation','navy'],
     [stats.confirmedViewings,'Confirmed viewings','Booked by the agency',''],[`${stats.viewingConversion}%`,'Viewing conversion','Enquiries to viewings','navy']];
-  useEffect(()=>{ if(tab==='settings'&&agencyId&&session) fetch(`/api/ai/usage?agencyId=${agencyId}`,{headers:{Authorization:`Bearer ${session.access_token}`}}).then(r=>r.json()).then(setAiUsage).catch(()=>setAiUsage(null)); },[tab,agencyId,session]);
+  useEffect(()=>{ if((tab==='settings'||tab==='ai')&&agencyId&&session) fetch(`/api/ai/usage?agencyId=${agencyId}`,{headers:{Authorization:`Bearer ${session.access_token}`}}).then(r=>r.json()).then(setAiUsage).catch(()=>setAiUsage(null)); },[tab,agencyId,session]);
   useEffect(()=>{ if(agency&&agencyId) setSettings((prev:any)=>prev&&prev._agencyId===agencyId?prev:{...agencySettingsFrom(agency),_agencyId:agencyId}); },[agencyId]); // eslint-disable-line react-hooks/exhaustive-deps
   const settingsDirty=!!(settings&&agency&&JSON.stringify({...settings,_agencyId:undefined})!==JSON.stringify(agencySettingsFrom(agency)));
   useEffect(()=>{ if(!settingsDirty) return; const h=(e:BeforeUnloadEvent)=>{e.preventDefault();}; window.addEventListener('beforeunload',h); return ()=>window.removeEventListener('beforeunload',h); },[settingsDirty]);
@@ -241,6 +258,20 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <a className='btn btn-ghost btn-sm' target='_blank' href={enquiryUrl}>Open form</a>
           <a className='btn btn-ghost btn-sm' href={qrImageUrl(enquiryUrl,600)} download='viewingdesk-qr.png' target='_blank'>Download QR</a></div></div>
         </div></section>}
+      {tab==='ai'&&<><section className='panel'><div className='panel-head'><h2>AI hub</h2><span className='pill'>{aiUsage?(aiUsage.aiStatus||'').replaceAll('_',' '):'Checking provider…'}</span></div>
+        <p className='lede'>All ViewingDesk AI tools in one place. AI drafts always need your approval — nothing is auto-sent.</p>
+        {aiUsage?.aiStatus==='provider_key_missing'&&<p className='alert' role='status'>AI provider is not connected yet (provider key missing). Deterministic matching, rule-based follow-ups, history and manual drafting still work. No AI output is fabricated.</p>}
+        <div className='item'><div className='who'><b>AI credits & status</b><div className='meta'>{aiUsage?(aiUsage.status==='migration_pending'?aiUsage.message:`${aiUsage.summary.remaining} credits remaining · ${aiUsage.summary.used} used · allowance ${aiUsage.summary.allowance} · est. cost $${aiUsage.summary.estimatedCostUsd} · provider ${aiUsage.provider}/${aiUsage.model} (${(aiUsage.aiStatus||'').replaceAll('_',' ')})`):'Loading AI usage…'}</div>
+        {aiUsage?.summary&&<div className='meta'>By feature: {Object.entries(aiUsage.summary.byFeature).map(([k,v]:any)=>`${k} ${v}`).join(' · ')||'no AI usage yet'}{aiUsage.summary.remaining<=0?' · Credits exhausted — CRM still works, AI drafts pause.':''}</div>}</div>
+        <span className='pill'>{aiUsage?.summary?`${aiUsage.summary.remaining} left`:'AI'}</span></div></section>
+        <section className='panel'><div className='panel-head'><h2>AI tools</h2></div>
+        {[['AI Lead Assistant','Lead summary, qualification missing-info and reply drafts — open a lead and tap “AI assistant”.','leads','Open Leads'],
+          ['Smart Follow-ups','Rule-based priorities plus AI follow-up drafts — works without AI credits.','follow-ups','Open Follow-ups'],
+          ['Property Matching','Strong/near matches with reasons, candidates and AI explanation — open a lead and tap “Property matches”.','leads','Open Leads'],
+          ['Communication Assistant','Timeline, message drafts, conversation summaries and EN/TR/EL translation in the Inbox.','inbox','Open Inbox']].map(([t,d,target,label]:any)=>
+          <article className='item' key={t}><div className='who'><b>{t}</b><div className='meta'>{d}</div></div><button className='btn btn-teal btn-sm' onClick={()=>go(target)}>{label}</button></article>)}
+        <p className='meta-note'>WhatsApp is manual click-to-chat (wa.me) — you press send. Email delivery is not claimed unless a provider is configured and verified.</p></section></>}
+
       {tab==='leads'&&<section className='panel'><div className='panel-head'><h2>Leads</h2><span className='pill'>{leads.length} shown</span></div>
         <div className='toolbar'><label>Search<input placeholder='Name, area…' value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <label>Status filter<select value={status} onChange={e=>setStatus(e.target.value)}><option value=''>All statuses</option>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select></label></div>
@@ -328,11 +359,42 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <button className='btn' disabled={!form.vlead||!form.vtime} onClick={()=>api('POST','viewings',{lead_id:form.vlead,property_id:form.vprop||null,agent_id:form.vagent||null,time_utc:cyprusLocalToUtc(form.vtime),status:'requested'})}>Request viewing</button>
           <p className='meta-note'>Reminders: email reminders are not active until Resend is configured — nothing is simulated as sent.</p></section>}
 
-      {tab==='inbox'&&<section className='panel'><div className='panel-head'><h2>Inbox</h2><span className='pill'>Manual WhatsApp</span></div>
-        <p className='lede'>Conversations recorded for your agency. WhatsApp is click-to-chat in version 1 — you press send. Official WhatsApp Business API is phase 2.</p>
-        {(data.conversations||[]).length===0?empty('No conversations recorded yet. Lead replies open in WhatsApp and can be logged here.')
-        :(data.conversations||[]).map((c:any)=><article className='item' key={c.id}><div className='who'><b>{c.channel}</b><div className='meta'>{c.status} · lead {String(c.lead_id).slice(0,8)}</div></div></article>)}
-        {(data.messages||[]).slice(0,20).map((m:any)=><article className='item' key={m.id}><div className='who'><b>{m.direction}</b><div className='meta'>{m.body}</div></div><span className='pill pill-grey'>{m.delivery}</span></article>)}</section>}
+      {tab==='inbox'&&(()=>{const timeline=buildTimeline({conversations:data.conversations||[],messages:data.messages||[],leads:leadsAll,properties,viewings,members:data.members||[]},commFilters);
+        const lead=leadsAll.find((l:any)=>l.id===commLead)||leadsAll[0];
+        return <section className='panel'><div className='panel-head'><h2>Communication Assistant</h2><span className='pill'>Manual WhatsApp</span></div>
+        <p className='lede'>Unified timeline for your agency. WhatsApp is manual click-to-chat (wa.me) — opening a prepared message, you press send. No automatic sending, no fabricated delivery status.</p>
+        <div className='toolbar'><label>Search history<input placeholder='Message, lead, property…' value={commFilters.query||''} onChange={e=>setCommFilters({...commFilters,query:e.target.value})}/></label>
+        <label>Channel<select value={commFilters.channel||''} onChange={e=>setCommFilters({...commFilters,channel:e.target.value})}><option value=''>All channels</option>{[['whatsapp_manual','WhatsApp (manual)'],['email','Email'],['form','Enquiry form'],['internal','Internal']].map(([v,l]:any)=><option key={v} value={v}>{l}</option>)}</select></label>
+        <label>Direction<select value={commFilters.direction||''} onChange={e=>setCommFilters({...commFilters,direction:e.target.value})}><option value=''>All</option><option value='inbound'>Incoming</option><option value='outbound'>Outgoing</option><option value='internal'>Internal notes</option></select></label></div>
+        {timeline.length===0?empty('No communication recorded yet. Log a message or internal note below — nothing is invented here.')
+        :timeline.slice(0,50).map((m:any)=><article className='item' key={m.id}><div className='who'><b>{m.directionLabel} · {m.leadName}</b> <span className='pill pill-grey'>{m.channelLabel}</span>{m.aiGenerated&&<span className='pill'>AI-generated draft</span>}
+          <div className='meta'>{m.body}</div><div className='meta'>{m.createdAt?new Date(m.createdAt).toLocaleString('en-GB',{timeZone:tz}):''}{m.agent?` · ${m.agent}`:''}{m.propertyTitle?` · ${m.propertyTitle}`:''}{m.viewingStatus?` · viewing ${m.viewingStatus}`:''} · {m.deliveryLabel}</div></div></article>)}
+        <h3 style={{marginTop:26}}>Draft, summarise, translate</h3>
+        <div className='form-grid'><label>Lead<select value={lead?.id||''} onChange={e=>setCommLead(e.target.value)}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+        <label>Message type<select value={commKind} onChange={e=>setCommKind(e.target.value)}>{COMM_KINDS.map((k:string)=><option key={k} value={k}>{k.replaceAll('_',' ')}</option>)}</select></label>
+        <label>Tone<select value={commTone} onChange={e=>setCommTone(e.target.value)}>{COMM_TONES.map((k:string)=><option key={k} value={k}>{k}</option>)}</select></label>
+        <label>Language<select value={commLang} onChange={e=>setCommLang(e.target.value)}><option value=''>Lead/agency recorded language</option><option value='en'>English</option><option value='tr'>Türkçe</option><option value='el'>Ελληνικά</option><option value='ru'>Русский</option></select></label></div>
+        <label>Editable draft / text to translate — never auto-sent<textarea rows={5} value={commText} onChange={e=>setCommText(e.target.value)} placeholder='Write manually, or generate an AI draft…'/></label>
+        <div className='actions'><button className='btn btn-sm' disabled={!lead||aiBusy.startsWith('comm-')} onClick={()=>runCommunication('draft')}>{aiBusy==='comm-draft'?'Thinking…':'AI draft'}</button>
+        <button className='btn btn-ghost btn-sm' disabled={!lead||aiBusy.startsWith('comm-')} onClick={()=>runCommunication('summary')}>AI summary</button>
+        <button className='btn btn-ghost btn-sm' disabled={!lead||!commText.trim()||aiBusy.startsWith('comm-')} onClick={()=>runCommunication('translate')}>AI translate</button>
+        <button className='btn btn-teal btn-sm' disabled={!commText.trim()} onClick={()=>{navigator.clipboard?.writeText(commText);setMsg('Draft copied. Review it before sending.');}}>Copy approved draft</button>
+        {lead?.phone&&commText.trim()&&<a className='btn btn-ghost btn-sm' target='_blank' href={waLink(lead.phone,commText)}>Open WhatsApp with draft (you press send)</a>}</div>
+        {commAi&&<div className='ai-panel'><b>Communication Assistant</b> <span className='pill pill-grey'>{commAi.source==='ai-generated'?'AI-generated — review before use':(commAi.aiStatus||'unavailable').replaceAll('_',' ')}</span>
+          {commAi.message&&<p className='meta'>{commAi.message}</p>}
+          {commAi.integration&&<p className='meta'>{commAi.integration.whatsappLabel} {commAi.integration.emailLabel}</p>}
+          {commAi.result?.requested!==undefined&&<><p><b>Requested:</b> {commAi.result.requested}</p><p><b>Agency communicated:</b> {commAi.result.agencyCommunicated}</p>
+          <p className='meta'>Unanswered: {(commAi.result.unanswered||[]).join(' · ')||'none recorded'} · Commitments recorded: {(commAi.result.commitments||[]).join(' · ')||'none'}</p>
+          <p><b>Status:</b> {commAi.result.status} · <b>Next:</b> {commAi.result.nextAction}</p></>}
+          {(commAi.preservedValueWarnings||[]).length>0&&<p className='alert'>Check translation — these values may not be preserved: {commAi.preservedValueWarnings.join(', ')}</p>}
+          {commAi.usage&&<p className='meta'>AI usage: {commAi.usage.credits} credit(s) · {commAi.provider}/{commAi.model}</p>}</div>}
+        <h3 style={{marginTop:22}}>Log to timeline</h3><div className='actions'>
+        <button className='btn btn-ghost btn-sm' onClick={()=>logMessage('internal','internal_note')}>Save internal note</button>
+        <button className='btn btn-ghost btn-sm' onClick={()=>logMessage('inbound','manual_link')}>Log incoming message</button>
+        <button className='btn btn-ghost btn-sm' onClick={()=>logMessage('outbound','draft')}>Save as draft</button>
+        <button className='btn btn-ghost btn-sm' onClick={()=>{if(confirm('Only record this if you actually sent it yourself. No provider delivery will be claimed.'))logMessage('outbound','recorded_sent');}}>Record as sent by me</button></div>
+        <p className='meta-note'>Internal notes need migration 014 in Supabase. Drafts and manual links are never shown as delivered.</p>
+        </section>;})()}
 
       {tab==='team'&&<section className='panel'><div className='panel-head'><h2>Team</h2><span className='pill'>{(data.members||[]).length} members</span></div>
         <p className='lede'>Owner: full control. Manager: runs operations and manages agents. Agent: works only records assigned to them. Permissions are enforced on the server and in the database — not just hidden here.</p>
@@ -467,6 +529,6 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <label>Responsible agent<select value={form.fagent||''} onChange={e=>setForm({...form,fagent:e.target.value})}><option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select></label><label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
           <button className='btn' disabled={!form.flead||!form.fdue} onClick={async()=>{const due=cyprusLocalToUtc(form.fdue); if(!due||new Date(due)<=new Date()){setMsg('Choose a future due date and time (Cyprus time) for the follow-up.');return;} if(await api('POST','follow_ups',{lead_id:form.flead,assigned_agent_id:form.fagent||null,due_utc:due,message:form.fmsg||'Follow up',completed_at:null,sent_at:null})) setForm((f:any)=>({...f,fmsg:'',fdue:defaultLocalTime(new Date(),9)}));}}>Add follow-up</button></section>}
     </main>
-    <nav className='mobile-quick-nav' aria-label='Quick navigation'>{[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['follow-ups','Follow-ups']].map(([id,label])=>{const Icon=ICONS[id];return <button key={id} aria-current={tab===id?'page':undefined} className={tab===id?'active':''} onClick={()=>go(id)}>{Icon&&<Icon size={20} aria-hidden='true'/>}<span>{label}</span></button>;})}</nav>
+    <nav className='mobile-quick-nav' aria-label='Quick navigation'>{[['overview','Overview'],['leads','Leads'],['ai','AI'],['properties','Properties'],['viewings','Viewings'],['follow-ups','Follow-ups']].map(([id,label])=>{const Icon=ICONS[id];return <button key={id} aria-current={tab===id?'page':undefined} className={tab===id?'active':''} onClick={()=>go(id)}>{Icon&&<Icon size={20} aria-hidden='true'/>}<span>{label}</span></button>;})}</nav>
   </div>;
 }
