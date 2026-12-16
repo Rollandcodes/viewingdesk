@@ -121,3 +121,5 @@
 .shell .lang-check input{margin:0;width:auto}
 .shell .settings-actions{margin-top:18px}
 @media(max-width:860px){.shell .logo-row img,.shell .logo-empty{width:72px;height:72px}}
+.shell .avatar{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;font-size:13px;margin-right:10px;vertical-align:middle}
+@media(max-width:860px){.shell .item{flex-wrap:wrap}.shell .actions{flex-wrap:wrap}}
