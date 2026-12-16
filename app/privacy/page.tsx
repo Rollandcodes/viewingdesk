@@ -1,0 +1,1 @@
+export default function P(){return <main><h1>Privacy policy</h1><p>Consent recorded with timestamp. Real tenant data only with secure login and agency-only RLS access. Export/deletion on request. Demo data stays in browser.</p></main>}
