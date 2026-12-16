@@ -12,7 +12,7 @@ import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
-const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions'];
+const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions','agency_invitations'];
 export default function Dashboard({initial='overview'}:{initial?:string}){
   const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
   const [session,setSession]=useState<any>(null); const [me,setMe]=useState<any>(null);
@@ -50,7 +50,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   async function addProperty(){
     const title=String(form.title||'').trim(), area=String(form.parea||'').trim();
     if(!title||!area){setMsg(`Please type ${!title&&!area?'a title and an area':!title?'a title':'an area'} for the property — the grey text is only an example.`);return;}
-    if(await api('POST','properties',{title,area,rent:form.rent||null,bedrooms:form.bedrooms||1,listing_type:'rent',status:'draft',available:true}))
+    if(await api('POST','properties',{title,area,rent:form.rent||null,bedrooms:form.bedrooms||1,listing_type:form.listing_type||'rent',price:form.price||null,status:'available',available:true}))
       setForm((f:any)=>({...f,title:'',parea:'',rent:'',bedrooms:''}));
   }
   const photoUrl=(path:string)=>browserClient()?.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl||'';
@@ -143,6 +143,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         :leads.map((l:any)=><article className='item' key={l.id}><div className='who'><b>{l.name}</b> <span className={`pill ${(l.score??0)>=80?'pill-hot':(l.score??0)>=50?'':'pill-grey'}`}>Score {l.score??'—'} · {l.priority||''}</span>
           <div className='meta'>{l.area} · €{l.budget}/month · {l.phone} · {(l.score_reasons||[]).join(' · ')}</div></div>
           <div className='actions'><select aria-label='Lead status' value={l.status} onChange={e=>api('PATCH','leads',{status:e.target.value},l.id)}>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select>
+          <select aria-label='Assign agent' value={l.assigned_agent_id||''} onChange={e=>api('PATCH','leads',{assigned_agent_id:e.target.value||null},l.id)}><option value=''>Unassigned</option>{(data.members||[]).map((m:any)=><option key={m.user_id} value={m.user_id}>{m.role} {String(m.user_id).slice(0,6)}</option>)}</select>
           <a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp (you press send)</a>
           <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','leads',undefined,l.id)}>Delete</button></div></article>)}
         <h3 style={{marginTop:26}}>Add lead</h3><div className='form-grid'>
@@ -160,22 +161,28 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           {photos.length>0&&<div className='photo-row'>{photos.map((img:any)=><figure key={img.id} className='photo-thumb'><img src={photoUrl(img.storage_path)} alt={img.alt_text||p.title} loading='lazy'/><button type='button' aria-label='Remove photo' onClick={()=>deletePhoto(img)}>×</button></figure>)}</div>}
           </div>
           <div className='actions'><label className='btn btn-ghost btn-sm photo-add'>{uploading===p.id?'Uploading…':'Add photos'}<input type='file' accept='image/jpeg,image/png,image/webp,image/avif' multiple hidden disabled={uploading===p.id} onChange={e=>{uploadPhotos(p,e.target.files); e.target.value='';}}/></label>
-          <button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','properties',{status:p.status==='published'?'archived':'published'},p.id)}>{p.status==='published'?'Archive':'Publish'}</button>
+          <select aria-label='Property status' value={p.status} onChange={e=>api('PATCH','properties',{status:e.target.value,available:e.target.value==='available'},p.id)}>{['draft','published','available','reserved','rented','sold','unavailable','archived'].map(x=><option key={x}>{x}</option>)}</select>
+          {agency?.slug&&<button className='btn btn-ghost btn-sm' onClick={()=>{navigator.clipboard?.writeText(`${location.origin}/enquire/${agency.slug}?property=${p.id}`);setMsg('Property enquiry link copied.');}}>Copy enquiry link</button>}
           <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','properties',undefined,p.id)}>Delete</button></div></article>;})}
         <h3 style={{marginTop:26}}>Add property</h3><p className='meta-note'>Title and area are required. Grey text is an example — type your own details. After adding a property, use “Add photos” on it (JPG/PNG/WebP/AVIF, max 5 MB each, up to 10 at a time).</p><div className='form-grid'>
           <label>Title *<input required placeholder='e.g. 2-bed near the marina' value={form.title||''} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Area *<input required placeholder='e.g. Limassol / Lefke' value={form.parea||''} onChange={e=>setForm({...form,parea:e.target.value})}/></label>
           <label>Rent €/month<input placeholder='e.g. 650' type='number' min='0' value={form.rent??''} onChange={e=>setForm({...form,rent:e.target.value===''?undefined:Number(e.target.value)})}/></label>
-          <label>Bedrooms<input placeholder='e.g. 2' type='number' min='0' value={form.bedrooms??''} onChange={e=>setForm({...form,bedrooms:e.target.value===''?undefined:Number(e.target.value)})}/></label>
+          <label>Type<select value={form.listing_type||'rent'} onChange={e=>setForm({...form,listing_type:e.target.value})}><option value='rent'>For rent</option><option value='sale'>For sale</option></select></label><label>Price € (sale)<input type='number' min='0' onChange={e=>setForm({...form,price:e.target.value===''?undefined:Number(e.target.value)})}/></label><label>Bedrooms<input placeholder='e.g. 2' type='number' min='0' value={form.bedrooms??''} onChange={e=>setForm({...form,bedrooms:e.target.value===''?undefined:Number(e.target.value)})}/></label>
         </div><button className='btn' onClick={addProperty}>Add property</button></section>}
 
       {tab==='viewings'&&<section className='panel'><div className='panel-head'><h2>Viewings</h2><span className='pill pill-pink'>Agency confirms</span></div>
         <p className='lede'>A viewing counts as booked only after the agency confirms it. Times shown in Cyprus time; stored in UTC.</p>
         {viewings.length===0?empty('No viewings yet. Request one for a lead.')
         :viewings.map((v:any)=><article className='item' key={v.id}><div className='who'><b>{cyprusTime(v.time_utc)}</b><div className='meta'>Status: {v.status}</div></div>
-          <div className='actions'><select aria-label='Viewing status' value={v.status} onChange={e=>api('PATCH','viewings',{status:e.target.value},v.id)}>{['requested','pending_confirmation','confirmed','completed','cancelled','rescheduled','no-show'].map(s=><option key={s}>{s}</option>)}</select>
+          <div className='actions'><select aria-label='Viewing status' value={v.status} onChange={e=>api('PATCH','viewings',{status:e.target.value},v.id)}>{['requested','proposed','pending_confirmation','confirmed','completed','cancelled','rescheduled','no-show'].map(s=><option key={s}>{s}</option>)}</select>
           <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','viewings',undefined,v.id)}>Delete</button></div></article>)}
-        <p style={{marginTop:18}}><button className='btn' disabled={!leadsAll[0]} onClick={()=>api('POST','viewings',{lead_id:leadsAll[0]?.id,property_id:properties[0]?.id||null,time_utc:new Date(Date.now()+864e5).toISOString(),status:'requested'})}>Request viewing tomorrow (first lead)</button></p></section>}
+        <h3 style={{marginTop:26}}>Request viewing</h3><div className='form-grid'>
+          <label>Lead<select onChange={e=>setForm({...form,vlead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <label>Property<select onChange={e=>setForm({...form,vprop:e.target.value})}><option value=''>No property</option>{properties.map((x:any)=><option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
+          <label>Date & time (Cyprus)<input type='datetime-local' onChange={e=>setForm({...form,vtime:e.target.value})}/></label></div>
+          <button className='btn' disabled={!form.vlead||!form.vtime} onClick={()=>api('POST','viewings',{lead_id:form.vlead,property_id:form.vprop||null,time_utc:new Date(form.vtime).toISOString(),status:'requested'})}>Request viewing</button>
+          <p className='meta-note'>Reminders: email reminders are not active until Resend is configured — nothing is simulated as sent.</p></section>}
 
       {tab==='inbox'&&<section className='panel'><div className='panel-head'><h2>Inbox</h2><span className='pill'>Manual WhatsApp</span></div>
         <p className='lede'>Conversations recorded for your agency. WhatsApp is click-to-chat in version 1 — you press send. Official WhatsApp Business API is phase 2.</p>
@@ -186,7 +193,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       {tab==='team'&&<section className='panel'><div className='panel-head'><h2>Team</h2><span className='pill'>{(data.members||[]).length} members</span></div>
         {(data.members||[]).length===0?empty('No members loaded. Sign in to your agency.')
         :(data.members||[]).map((m:any)=><article className='item' key={m.user_id}><div className='who'><b>{String(m.user_id).slice(0,8)}…</b><div className='meta'>Role: {m.role}</div></div><span className='pill'>{m.role}</span></article>)}
-        <p className='meta-note'>Owners manage members; managers run leads, properties and viewings; agents work assigned records. Invitations are handled during pilot onboarding.</p></section>}
+        <h3 style={{marginTop:26}}>Invite teammate</h3><div className='form-grid'>
+          <label>Email<input type='email' placeholder='agent@agency.com' onChange={e=>setForm({...form,inviteEmail:e.target.value})}/></label>
+          <label>Role<select onChange={e=>setForm({...form,inviteRole:e.target.value})}><option value='agent'>Agent</option><option value='manager'>Manager</option></select></label></div>
+          <button className='btn' disabled={!form.inviteEmail} onClick={async()=>{if(await api('POST','agency_invitations',{email:form.inviteEmail,role:form.inviteRole||'agent'}))setMsg('Invitation created — copy its link below and send it to your teammate. They must sign in with that email.');}}>Create invitation</button>
+          {(data.agency_invitations||[]).filter((i:any)=>!i.accepted_at).map((i:any)=><div className='item' key={i.id}><div className='who'><b>{i.email}</b><div className='meta'>{i.role} · pending</div></div><button className='btn btn-ghost btn-sm' onClick={()=>{navigator.clipboard?.writeText(`${location.origin}/invite?token=${i.token}`);setMsg('Invite link copied.');}}>Copy invite link</button></div>)}
+          <p className='meta-note'>Owners manage members and billing; managers run operations; agents work records. Only the owner can remove members (Team list, owner only).</p></section>}
 
       {tab==='analytics'&&<section className='panel'><div className='panel-head'><h2>Analytics</h2><span className='pill'>Real records</span></div>
         {[['Total enquiries',stats.totalEnquiries],['Qualified (50+)',stats.qualified],['High priority (80+)',stats.highPriority],['Confirmed viewings',stats.confirmedViewings],['Pending follow-ups',stats.pendingFollowUps]].map(([l,v]:any)=>{
@@ -201,8 +213,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
 
       {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>!f.sent_at).length} due</span></div>
         {followUps.length===0?empty('Nothing due. You are all caught up.')
-        :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{cyprusTime(f.due_utc)} · {f.sent_at?'sent':'due'}</div></div>
-          <div className='actions'>{!f.sent_at&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{sent_at:new Date().toISOString()},f.id)}>Mark sent</button>}</div></article>)}</section>}
+        :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{cyprusTime(f.due_utc)} · {f.completed_at||f.sent_at?'completed':new Date(f.due_utc)<new Date()?'OVERDUE':'due'}</div></div>
+          <div className='actions'>{!f.completed_at&&!f.sent_at&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString(),sent_at:new Date().toISOString()},f.id)}>Mark complete</button>}</div></article>)}<h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
+          <label>Lead<select onChange={e=>setForm({...form,flead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <label>Due<input type='datetime-local' onChange={e=>setForm({...form,fdue:e.target.value})}/></label>
+          <label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
+          <button className='btn' disabled={!form.flead||!form.fdue} onClick={()=>api('POST','follow_ups',{lead_id:form.flead,due_utc:new Date(form.fdue).toISOString(),message:form.fmsg||'Follow up'})}>Add follow-up</button></section>}
     </main>
   </div>;
 }

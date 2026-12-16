@@ -18,8 +18,11 @@ export async function POST(req:Request){
  const {data:agency,error:agencyError}=await db.from('agencies').select('id,name,slug,owner_id,market').eq('slug',body.agencySlug).is('deleted_at',null).maybeSingle();
  if(agencyError) return NextResponse.json({error:'Could not verify agency'},{status:500});
  if(!agency) return NextResponse.json({error:'Agency not found'},{status:404});
+ let propertyId=null;
+ if(body.propertyId){const {data:prop}=await db.from('properties').select('id').eq('id',body.propertyId).eq('agency_id',agency.id).maybeSingle();
+   if(!prop) return NextResponse.json({error:'Property not found for this agency'},{status:404}); propertyId=prop.id;}
  const scored=scoreLead(body);
- const {data,error}=await db.from('leads').insert({agency_id:agency.id,name:String(body.name).trim(),phone:body.phone,area:body.area,budget:body.budget,move_in:body.moveIn||null,language:body.language,source:'public_form',score:scored.score,score_reasons:scored.reasons,status:'new',market:agency.market||null,consent_at:new Date().toISOString()}).select('id').single();
+ const {data,error}=await db.from('leads').insert({agency_id:agency.id,name:String(body.name).trim(),phone:body.phone,area:body.area,budget:body.budget||null,move_in:body.moveIn||null,intent:body.enquiryType||'rent',property_id:propertyId,language:body.language,source:'public_form',score:scored.score,score_reasons:scored.reasons,status:'new',market:agency.market||null,consent_at:new Date().toISOString()}).select('id').single();
  if(error) return NextResponse.json({error:'Could not save enquiry'},{status:500});
  if(scored.band==='hot'&&agency.owner_id){
    try{const {data:owner}=await db.auth.admin.getUserById(agency.owner_id);
