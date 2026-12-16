@@ -56,7 +56,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const empty=(t:string)=><div className='empty'>{t}</div>;
   return <div className='shell'>
     <aside className='sidebar'>
-      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Tech</small></span></a>
+      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Studio</small></span></a>
       <nav className='side-nav' aria-label='Dashboard'>
         {SECTIONS.map(([id,label])=>{const Icon=ICONS[id]; return <button key={id} aria-pressed={tab===id} onClick={()=>go(id)}>{Icon&&<Icon size={17} aria-hidden='true'/>}{label}</button>;})}
       </nav>
@@ -149,7 +149,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       {tab==='settings'&&<section className='panel'><div className='panel-head'><h2>Settings</h2></div>
         {agency?<><div className='item'><div className='who'><b>{agency.name}</b><div className='meta'>Slug: {agency.slug} · Language: {agency.default_language||'en'} · Timezone: {agency.timezone||'Asia/Nicosia'}</div></div><span className='pill pill-hot'>{role}</span></div>
         <div className='item'><div className='who'><b>Subscription</b><div className='meta'>{(data.subscriptions||[])[0]?`${data.subscriptions[0].plan} · ${data.subscriptions[0].status}`:'Starter trial · manual invoice during pilot'}</div></div><span className='pill'>€49 / €99</span></div>
-        <p className='meta-note'>Market (Republic of Cyprus / Northern Cyprus), currency, operating hours and enquiry link are configured during onboarding; migration 003 adds these fields. Data export/deletion: contact NorthStay during pilot.</p></>
+        <p className='meta-note'>Market (Republic of Cyprus / Northern Cyprus), currency, operating hours and enquiry link are configured during onboarding; migration 003 adds these fields. Data export/deletion: contact NorthStay Studio during pilot.</p></>
         :empty('Sign in and create an agency to manage settings.')}</section>}
 
       {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>!f.sent_at).length} due</span></div>

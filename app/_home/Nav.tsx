@@ -20,7 +20,7 @@ export function Logo({light = false}: {light?: boolean}) {
       </svg>
       <span>
         <b>ViewingDesk</b>
-        <small>by NorthStay Tech</small>
+        <small>by NorthStay Studio</small>
       </span>
     </a>
   );

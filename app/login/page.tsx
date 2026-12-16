@@ -19,7 +19,7 @@ export default function Login(){
   }
   return <div className='auth'>
     <section className='auth-brand'>
-      <a className='brand' href='/'>Viewing<span>Desk</span><small>by NorthStay</small></a>
+      <a className='brand' href='/'>Viewing<span>Desk</span><small>by NorthStay Studio</small></a>
       <div>
         <h1>Never lose a tenant after hours.</h1>
         <p className='lede'>A tenant writes at 23:47. By 23:48 they are qualified and their viewing is requested.</p>

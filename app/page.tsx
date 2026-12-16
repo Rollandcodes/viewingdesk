@@ -282,13 +282,13 @@ export default function Page() {
         <div className="vd3-wrap">
           <div className="fb">
             <Logo light />
-            <p>An enquiry-to-viewing workspace for property agencies across Cyprus, by NorthStay Tech.</p>
+            <p>An enquiry-to-viewing workspace for property agencies across Cyprus, by NorthStay Studio.</p>
           </div>
           <nav aria-label="Product"><h4>Product</h4><a href="#product">Product</a><a href="#features">Features</a><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
           <nav aria-label="Company"><h4>Company</h4><a href="/login">Login</a><a href="/register">Get started</a><a href={contact} target="_blank" rel="noreferrer">Contact us on WhatsApp</a></nav>
           <nav aria-label="Legal"><h4>Legal</h4><a href="/privacy">Privacy policy</a></nav>
         </div>
-        <div className="vd3-wrap vd3-copy">© {new Date().getFullYear()} NorthStay Tech. ViewingDesk is a product of NorthStay Tech.</div>
+        <div className="vd3-wrap vd3-copy">© {new Date().getFullYear()} NorthStay Studio. ViewingDesk is a product of NorthStay Studio.</div>
       </footer>
     </div>
   );

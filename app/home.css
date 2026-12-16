@@ -200,7 +200,9 @@
 .vd3-plans article.feat{background:var(--navy);border-color:var(--navy);color:#b9c8d9;box-shadow:0 30px 60px -24px rgba(15,27,45,.45)}
 .vd3-plans h3{font-size:20px}.vd3-plans .feat h3{color:#fff}
 .vd3-plans .bl{font-size:14.5px;color:var(--ink2)}.vd3-plans .feat .bl{color:#9fb0c3}
-.vd3-plans .price{margin:14px 0 18px;display:flex;align-items:baseline;gap:4px}
+.vd3-plans .price{margin:14px 0 18px;display:flex;align-items:baseline;gap:4px;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none;transform:none}
+.vd3-plans .price:hover{transform:none}
+.vd3-plans .feat .price span{color:#9fb0c3}
 .vd3-plans .price strong{font-size:48px;letter-spacing:-.04em;line-height:1}.vd3-plans .feat .price strong{color:#fff}
 .vd3-plans .price span{color:var(--mute);font-weight:700}
 .vd3-plans ul{list-style:none;margin:0 0 26px;padding:16px 0 0;border-top:1px solid var(--line2);display:grid;gap:11px;flex:1;font-size:14.5px}

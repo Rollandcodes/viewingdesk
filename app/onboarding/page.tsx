@@ -25,7 +25,7 @@ export default function Onboarding(){
  }
  return <div className='auth'>
   <section className='auth-brand'>
-    <a className='brand' href='/'>Viewing<span>Desk</span><small>by NorthStay</small></a>
+    <a className='brand' href='/'>Viewing<span>Desk</span><small>by NorthStay Studio</small></a>
     <div><h1>Set up your agency in a minute.</h1>
     <p className='lede'>You become the owner. Your slug becomes your public enquiry link name.</p></div>
     <ul className='auth-points'>
