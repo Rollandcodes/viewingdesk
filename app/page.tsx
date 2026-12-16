@@ -15,24 +15,24 @@ export default function Page(){
     <header className='site-nav'>
       <a className='brand brand-dark' href='/'>Viewing<span>Desk</span><small>by NorthStay Tech</small></a>
       <nav aria-label='Public'>
-        <a href='#features'>Features</a><a href='#how'>How it works</a><a href='#markets'>Markets</a><a href='#pricing'>Pricing</a><a href='#faq'>FAQ</a>
-        <a href='/login'>Sign in</a>
-        <a className='btn btn-sm' href='/register'>Get started</a>
+        <a href='#product'>Product</a><a href='#features'>Features</a><a href='#how'>How it works</a><a href='#pricing'>Pricing</a><a href='#faq'>FAQ</a>
+        <a href='/login'>Login</a>
+        <a className='btn btn-sm' href={walkthrough} target='_blank' rel='noreferrer'>Book a walkthrough</a>
       </nav>
     </header>
     <section className='hero'>
       <div>
         <p className='eyebrow'>The enquiry-to-viewing operating system</p>
         <h1>Every property enquiry deserves a response.</h1>
-        <p className='hero-sub'>Capture property enquiries, qualify potential tenants and buyers, automate follow-ups and coordinate viewings from one intelligent workspace.</p>
-        <p className='hero-market'>Built for property agencies across Northern and Southern Cyprus.</p>
+        <p className='hero-sub'>Capture property enquiries, qualify prospects, manage follow-ups and coordinate property viewings from one intelligent workspace. From the first enquiry to the confirmed viewing, every prospect stays organised.</p>
+        <p className='hero-market'>Built for property agencies across Northern Cyprus and the Republic of Cyprus — one platform, distinct market settings.</p>
         <div className='hero-ctas'>
-          <a className='btn' href='/register'>Get started</a>
-          <a className='btn btn-ghost' href={walkthrough} target='_blank' rel='noreferrer'>Book a walkthrough</a>
+          <a className='btn' href={walkthrough} target='_blank' rel='noreferrer'>Book a walkthrough</a>
+          <a className='btn btn-ghost' href='#features'>Explore features</a>
         </div>
         <p className='hero-note'>English · Türkçe · Русский · Ελληνικά &nbsp;·&nbsp; +357 and +90 numbers supported</p>
       </div>
-      <div className='product-preview' aria-label='ViewingDesk dashboard preview'>
+      <div className='product-preview' id='product' aria-label='ViewingDesk dashboard preview'>
         <div className='preview-head'><span className='dot-live'/>Agency workspace<span className='pill pill-hot'>Live data only</span></div>
         <div className='preview-stats'>
           <div><b>Enquiries</b><span>captured &amp; scored</span></div>
@@ -42,7 +42,7 @@ export default function Page(){
         <ul className='preview-rows'>
           <li><span>New enquiry qualified</span><span className='pill pill-hot'>Reply first</span></li>
           <li><span>Viewing requested — awaiting your confirmation</span><span className='pill'>Pending</span></li>
-          <li><span>Follow-up due</span><span className='pill pill-pink'>Today</span></li>
+          <li><span>Follow-up due</span><span className='pill pill-pink'>Today</span></li><li><span>Lead pipeline · New → Qualified → Viewing → Outcome</span><span className='pill'>Tracked</span></li><li><span>Property record linked to enquiry</span><span className='pill'>Matched</span></li>
         </ul>
         <p className='preview-foot'>Illustrative interface. Your dashboard shows only your agency’s real records.</p>
       </div>
@@ -51,16 +51,16 @@ export default function Page(){
       <p className='eyebrow'>Problem → solution</p>
       <h2>Enquiries arrive at night. Replies happen… eventually.</h2>
       <p className='lede'>Tenants message on WhatsApp after hours, agents reply from personal phones, and viewings are arranged in scattered chats. ViewingDesk gives every enquiry a record, a score, an owner and a next step.</p>
-      <div className='feature-grid'>
+      <ul className='problem-list'><li>Enquiries across WhatsApp, portals and walk-ins</li><li>Missed follow-ups after hours</li><li>Prospect details in personal phones</li><li>Viewings arranged in scattered chats</li><li>No visibility across agents</li></ul><div className='feature-grid bento'>
         {features.map(([t,d])=><article key={t} className='feature'><h3>{t}</h3><p>{d}</p></article>)}
       </div>
     </section>
     <section className='section alt' id='how'>
       <p className='eyebrow'>How it works</p><h2>From enquiry to confirmed viewing</h2>
       <ol className='steps'>
-        <li><b>1. Capture</b><p>Share your agency enquiry link or QR code on listings, Instagram and WhatsApp. Enquiries arrive with consent recorded.</p></li>
-        <li><b>2. Qualify</b><p>Budget, area, move-in date and viewing readiness are scored transparently, so your team replies to the right people first.</p></li>
-        <li><b>3. View</b><p>Request, confirm, reschedule or cancel viewings in one calendar — with follow-ups until the deal closes.</p></li>
+        <li><b>1. Capture the enquiry</b><p>Share your agency enquiry link or QR code on listings, Instagram and WhatsApp. Enquiries arrive with consent recorded.</p></li>
+        <li><b>2. Qualify the prospect</b><p>Budget, area, move-in date and viewing readiness are scored transparently, so your team replies to the right people first.</p></li>
+        <li><b>3. Follow up</b><p>Due follow-ups surface daily; prepared replies in four languages, sent by your team.</p></li><li><b>4. Schedule a viewing</b><p>Request, confirm, reschedule or cancel — booked only when your agency confirms.</p></li><li><b>5. Track the outcome</b><p>Conversion and agent activity from your real records.</p></li>
       </ol>
     </section>
     <section className='section' id='markets'>
@@ -85,15 +85,18 @@ export default function Page(){
         <details><summary>Is the lead score AI?</summary><p>The score is a transparent fixed-rule model and shows its reasons. AI is used only to draft replies and summaries where configured, and your team reviews every draft.</p></details>
         <details><summary>Can other agencies see our leads?</summary><p>No. Every record belongs to one agency and row-level security in the database restricts access to that agency’s members.</p></details>
         <details><summary>Which Cyprus market is supported?</summary><p>Both. Each agency configures its market, locations, currency, timezone and phone formats; the platform does not treat them as one legal jurisdiction.</p></details>
+      <details><summary>What is ViewingDesk and who is it for?</summary><p>A property enquiry-to-viewing workspace for agencies, property managers and student accommodation providers.</p></details>
+        <details><summary>Can multiple agents use one workspace?</summary><p>Yes — owners, managers and agents with role-based access and database-level agency isolation.</p></details>
+        <details><summary>How do I get started?</summary><p>Book a walkthrough or register, create your agency, add your first property and share your enquiry link.</p></details>
       </div>
     </section>
     <section className='cta-band'>
-      <h2>Give every enquiry a next step.</h2>
-      <div className='hero-ctas'><a className='btn' href='/register'>Get started</a><a className='btn btn-light' href={walkthrough} target='_blank' rel='noreferrer'>Book a product walkthrough</a></div>
+      <h2>Make every property enquiry count.</h2><p>Bring your enquiries, follow-ups and viewings into one organised workspace.</p>
+      <div className='hero-ctas'><a className='btn' href={walkthrough} target='_blank' rel='noreferrer'>Book a walkthrough</a><a className='btn btn-light' href='/register'>Get started</a></div>
     </section>
     <footer className='site-footer'>
       <div><a className='brand' href='/'>Viewing<span>Desk</span></a><p>By NorthStay Tech · Lefke, Cyprus</p></div>
-      <nav aria-label='Footer'><a href='#features'>Features</a><a href='#pricing'>Pricing</a><a href='/login'>Sign in</a><a href='/dashboard'>Dashboard</a><a href='/privacy'>Privacy policy</a></nav>
+      <nav aria-label='Footer'><a href='#product'>Product</a><a href='#features'>Features</a><a href='#pricing'>Pricing</a><a href={walkthrough} target='_blank' rel='noreferrer'>Contact</a><a href='/privacy'>Privacy Policy</a><a href='/privacy'>Terms of Service</a></nav>
       <p>© {new Date().getFullYear()} NorthStay Tech. Pilot invoicing is manual; no online payments yet.</p>
     </footer>
   </div>;
