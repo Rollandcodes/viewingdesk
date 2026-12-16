@@ -19,6 +19,8 @@ import {onboardingChecklist} from '@/lib/onboarding.mjs';
 import {scopeData,dateRange,computeAnalytics,propertyPerformance,agentPerformance,actionCentre,activityTimeline,roleCards,DATE_PRESETS} from '@/lib/analytics.mjs';
 // @ts-ignore
 import {relativeTime,NOTIFICATION_CATEGORIES,activityFromEvents} from '@/lib/notifications.mjs';
+// @ts-ignore
+import {followUpBuckets,dashboardRecommendations,recommendedFollowUp,FOLLOWUP_DRAFT_KINDS} from '@/lib/smart-followups.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
@@ -29,7 +31,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [aiUsage,setAiUsage]=useState<any>(null); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -79,6 +81,11 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     const j=await res.json().catch(()=>({}));setAiBusy('');
     if(!res.ok){setMsg(j.error||'AI assistant unavailable.');setAiLead(null);return;}
     setAiLead({leadId:lead.id,...j});setAiDraft(j.assistant?.replyDraft||'');}
+  async function runFollowUpDraft(lead:any){if(!session||!agencyId||!lead)return;setAiBusy('fu-'+lead.id);
+    const res=await fetch('/api/ai/follow-up',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agencyId,leadId:lead.id,kind:fuKind,idempotencyKey:crypto.randomUUID()})});
+    const j=await res.json().catch(()=>({}));setAiBusy('');
+    if(!res.ok){setMsg(j.error||'AI follow-up unavailable.');return;}
+    setFuAi({leadId:lead.id,...j});setFuDraft(j.draft||'');}
   const unread=notifs?.unread||0;
   const memberOptions=(data.members||[]).filter((m:any)=>!m.status||m.status==='active');
   const assignSelect=(resource:string,row:any,field:string)=>(
@@ -124,7 +131,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const scoped=scopeData(role,session?.user?.id,data);
   const range=dateRange(preset,new Date(),custom);
   const an=computeAnalytics(scoped,range as any);
-  const actions=actionCentre(scoped,new Date(),tz);
+  const actions=actionCentre(scoped,new Date(),tz); const smartRecs=dashboardRecommendations(scoped,new Date()); const fuBuckets=followUpBuckets(followUps,new Date(),tz);
   const visibleIds=new Set([...leadsAll,...properties,...viewings,...followUps].map((r:any)=>r.id));
   const activity=[...(activityFromEvents as any)(notifs?.activity||[],data.members||[],role==='agent'?visibleIds:null),...activityTimeline(scoped,role)]
     .sort((a:any,b:any)=>String(b.at).localeCompare(String(a.at))).slice(0,30);
@@ -210,6 +217,10 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
             :activity.slice(0,12).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}</section>
         </div></>}
 
+      {tab==='overview'&&<section className='panel' aria-label='Smart follow-up recommendations'><div className='panel-head'><h2>Smart follow-ups</h2><span className='pill pill-hot'>{smartRecs.length}</span></div>
+        <p className='meta-note'>Rule-based recommendations from your real CRM records — works without AI credits. AI drafts are editable and never auto-sent.</p>
+        {smartRecs.length===0?empty('No follow-up recommendations right now.'):smartRecs.slice(0,8).map((r:any)=><div className='item' key={r.leadId}><div className='who'><b>{r.leadName}</b> <span className={`pill ${r.priority==='urgent'?'pill-hot':r.priority==='high'?'':'pill-grey'}`}>{r.priority}</span><div className='meta'>{r.reason} · Next: {r.nextAction} · Suggested {new Date(r.recommendedAt).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go('follow-ups')}>Open follow-ups</button></div>)}
+      </section>}
       {agency&&enquiryUrl&&<section className='panel'><div className='panel-head'><h2>Your public enquiry link</h2><span className='pill pill-hot'>Share this</span></div>
         <div style={{display:'flex',gap:18,flexWrap:'wrap',alignItems:'center'}}>
           <img src={qrImageUrl(enquiryUrl,180)} alt='QR code for your enquiry form' width={140} height={140}/>
@@ -402,10 +413,21 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         {activity.length===0?empty('No activity yet.'):activity.slice(0,20).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}
         <p className='meta-note'>{notifs?.delivery?.label}</p></section>}
 
-      {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>isFollowUpOpen(f)).length} open</span></div>
-        {followUps.length===0?empty('Nothing due. You are all caught up.')
-        :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{leadsAll.find((l:any)=>l.id===f.lead_id)?.name||'Lead'} · Due {cyprusTime(f.due_utc)} (Cyprus) · {followUpState(f)==='overdue'?'OVERDUE':followUpState(f)}</div></div>
-          <div className='actions'>{assignSelect('follow_ups',f,'assigned_agent_id')}{isFollowUpOpen(f)&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString()},f.id)}>Mark complete</button>}</div></article>)}<h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
+      {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Smart follow-ups</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>isFollowUpOpen(f)).length} open</span></div>
+        <p className='meta-note'>Overdue {fuBuckets.overdue.length} · Today {fuBuckets.today.length} · Upcoming {fuBuckets.upcoming.length} · Completed {fuBuckets.completed.length}. Priority is rule-based from CRM facts, not sensitive traits. AI drafts never auto-send.</p>
+        <div className='toolbar'><label>Show<select value={fuFilter} onChange={e=>setFuFilter(e.target.value)}><option value='all'>All</option><option value='overdue'>Overdue</option><option value='today'>Today</option><option value='upcoming'>Upcoming</option><option value='completed'>Completed</option><option value='mine'>Assigned to me</option></select></label>
+        <label>AI draft type<select value={fuKind} onChange={e=>setFuKind(e.target.value)}>{FOLLOWUP_DRAFT_KINDS.map((k:string)=><option key={k} value={k}>{k.replaceAll('_',' ')}</option>)}</select></label></div>
+        {(()=>{const list=(fuFilter==='all'?followUps:fuFilter==='mine'?followUps.filter((f:any)=>f.assigned_agent_id===session?.user?.id):(fuBuckets as any)[fuFilter]||[]);
+          return list.length===0?empty('Nothing in this follow-up view. You are all caught up.')
+          :list.map((f:any)=>{const lead=leadsAll.find((l:any)=>l.id===f.lead_id);const rec=lead?recommendedFollowUp({lead,followUps,viewings}):null;return <article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b> {rec&&<span className={`pill ${rec.priority==='urgent'?'pill-hot':rec.priority==='high'?'':'pill-grey'}`}>{rec.priority}</span>}<div className='meta'>{lead?.name||'Lead'} · Due {cyprusTime(f.due_utc)} ({tz}) · {followUpState(f)==='overdue'?'OVERDUE':followUpState(f)}{rec?` · ${rec.reason}`:''}</div>
+          {fuAi?.leadId===f.lead_id&&<div className='ai-panel'><b>AI follow-up draft</b> <span className='pill pill-grey'>{fuAi.source==='ai-generated'?'AI-generated — review before use':(fuAi.aiStatus||'unavailable').replaceAll('_',' ')}</span>{fuAi.message&&<p className='meta'>{fuAi.message}</p>}{fuAi.draft&&<><label>Editable draft — never auto-sent<textarea rows={4} value={fuDraft} onChange={e=>setFuDraft(e.target.value)}/></label><div className='actions'><button className='btn btn-teal btn-sm' onClick={()=>{navigator.clipboard?.writeText(fuDraft);setMsg('Draft copied. Review it before sending.');}}>Copy approved draft</button>{lead?.phone&&<a className='btn btn-ghost btn-sm' target='_blank' href={waLink(lead.phone,fuDraft)}>Open WhatsApp with draft (you press send)</a>}</div></>}{fuAi.usage&&<p className='meta'>AI usage: {fuAi.usage.credits} credit(s)</p>}</div>}
+          </div><div className='actions'>{assignSelect('follow_ups',f,'assigned_agent_id')}
+          <button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Open lead</button>
+          {lead&&<button className='btn btn-ghost btn-sm' disabled={aiBusy==='fu-'+lead.id} onClick={()=>runFollowUpDraft(lead)}>{aiBusy==='fu-'+lead.id?'Thinking…':'AI draft'}</button>}
+          {isFollowUpOpen(f)?<><button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','follow_ups',{due_utc:new Date(Date.now()+864e5).toISOString()},f.id)}>Reschedule +1 day</button><button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString()},f.id)}>Mark complete</button></>
+          :<button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:null,sent_at:null,due_utc:new Date(Date.now()+864e5).toISOString()},f.id)}>Reopen</button>}
+          </div></article>;});})()}
+        <h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
           <label>Lead<select onChange={e=>setForm({...form,flead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
           <label>Due (Cyprus time)<input type='datetime-local' value={form.fdue||''} onChange={e=>setForm({...form,fdue:e.target.value})}/></label>
           <label>Responsible agent<select value={form.fagent||''} onChange={e=>setForm({...form,fagent:e.target.value})}><option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select></label><label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
