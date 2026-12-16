@@ -1,13 +1,36 @@
+
 import {templateReply} from './core';
-// Claude draft with template fallback + per-agency cap (usage counted in activity_log in production; in-memory guard here)
-const usage=new Map<string,number>();
-export async function draftReply(lead:any){
- const cap=Number(process.env.AI_MONTHLY_CAP_PER_AGENCY||200); const key=lead.agencyId||'demo';
- if(!process.env.ANTHROPIC_API_KEY || (usage.get(key)||0)>=cap) return {text:templateReply(lead),source:'template-fallback'};
- try{
-  usage.set(key,(usage.get(key)||0)+1);
-  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':process.env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','content-type':'application/json'},body:JSON.stringify({model:process.env.CLAUDE_MODEL||'claude-haiku-5-5',max_tokens:300,messages:[{role:'user',content:`Draft a short WhatsApp reply in language ${lead.language} for property enquiry: ${JSON.stringify(lead)}. Agent will review before sending.`}]})});
-  if(!r.ok) throw new Error('claude failed');
-  const j=await r.json(); return {text:j.content?.[0]?.text||templateReply(lead),source:'claude'};
- }catch{return {text:templateReply(lead),source:'template-fallback'}}
+// @ts-ignore pure JS core
+import {aiConfig,validateAiInput,createAnthropicProvider,creditsForTokens,estimateCostUsd,reserveEstimate} from './ai-core.mjs';
+export {aiConfig};
+// Server-only AI service. Drafts only — never sends externally; human approval required.
+export async function generateDraft({db,agencyId,userId,lead,idempotencyKey}:any){
+  const cfg=aiConfig();
+  const prompt=`Draft a short reply in language ${lead.language} for a property enquiry. Area: ${lead.area}. Budget EUR/month: ${lead.budget}. Do not invent availability, prices, viewing confirmation or property details. The agent will review before sending.`;
+  const v=validateAiInput(prompt,cfg);
+  if(!v.ok) return {text:templateReply(lead),source:'template-fallback',aiStatus:'invalid_input',error:v.error,requiresApproval:true};
+  if(!cfg.configured) return {text:templateReply(lead),source:'template-fallback',aiStatus:'provider_key_missing',requiresApproval:true};
+  const est=reserveEstimate(prompt.length,300);
+  const {data:reservation,error:reserveError}=await db.rpc('reserve_ai_credits',{
+    p_agency_id:agencyId,p_feature:'suggested_reply',p_estimated_credits:est,
+    p_idempotency_key:idempotencyKey||crypto.randomUUID(),p_provider:cfg.provider,p_model:cfg.model});
+  if(reserveError){
+    const exhausted=/insufficient|exhausted/i.test(reserveError.message||'');
+    return {text:templateReply(lead),source:'template-fallback',aiStatus:exhausted?'credits_exhausted':'ai_unavailable',
+      error:exhausted?'AI credits exhausted for this agency. CRM remains available.':'AI usage accounting is not available yet (migration 012).',requiresApproval:true};
+  }
+  const eventId=reservation?.id||reservation;
+  try{
+    const provider=createAnthropicProvider({apiKey:process.env.ANTHROPIC_API_KEY,model:cfg.model});
+    const out=await provider.generate({system:'You draft property enquiry replies for human review. Never promise availability or a viewing.',prompt,maxOutputTokens:300});
+    const credits=creditsForTokens(out.inputTokens,out.outputTokens);
+    await db.rpc('settle_ai_usage',{p_event_id:eventId,p_input_tokens:out.inputTokens,p_output_tokens:out.outputTokens,
+      p_credits_consumed:credits,p_estimated_cost_usd:estimateCostUsd(out.inputTokens,out.outputTokens,cfg)});
+    return {text:out.text,source:'ai-draft',aiStatus:'configured_not_tested',provider:out.provider,model:out.model,
+      usage:{inputTokens:out.inputTokens,outputTokens:out.outputTokens,credits},requiresApproval:true};
+  }catch(e:any){
+    await db.rpc('release_ai_reservation',{p_event_id:eventId,p_error_code:e.code||'provider_unavailable'}).catch(()=>{});
+    return {text:templateReply(lead),source:'template-fallback',aiStatus:e.code||'provider_unavailable',requiresApproval:true};
+  }
 }
+export async function draftReply(lead:any){ return {text:templateReply(lead),source:'template-fallback',aiStatus:aiConfig().status,requiresApproval:true}; }
