@@ -3,6 +3,7 @@ import {stripProtected,validateRecord} from '@/lib/domain';
 import {ctx,requireMember,checkAssignment,relatedFor,deliverInvitation,canManageMember,invitationState,randomBytes,fail} from '../../_shared';
 // @ts-ignore
 import {agentCanAccess} from '@/lib/team';
+import {notifyCrud} from '@/lib/notify';
 
 async function existing(c:any,resource:string,id:string,agencyId:string){
   const key=resource==='members'?'user_id':'id';
@@ -53,6 +54,7 @@ export async function PATCH(req:Request,{params}:{params:Promise<{resource:strin
   if(error) return NextResponse.json({error:error.message},{status:error.code==='23505'?409:400});
   if(!data) return fail('Not found or not your agency',404).error;
   await c.db.from('audit_logs').insert({agency_id:agencyId,actor:c.user.id,action:`${resource}.${action||'updated'}`,entity:resource,entity_id:resource==='members'?null:data.id});
+  await notifyCrud(c.db,resource,action||'updated',data,row,actor,agencyId,actor.display_name||actor.email||'A teammate');
   if(resource==='agency_invitations'&&action==='resend') extra=await deliverInvitation(c,data,new URL(req.url).origin);
   return NextResponse.json({data,...extra});
 }
@@ -71,5 +73,6 @@ export async function DELETE(req:Request,{params}:{params:Promise<{resource:stri
   if(error) return NextResponse.json({error:error.message},{status:400});
   if(!data?.length) return fail('Not found or not your agency',404).error;
   await c.db.from('audit_logs').insert({agency_id:agencyId,actor:c.user.id,action:`${resource}.deleted`,entity:resource,entity_id:resource==='members'?null:id});
+  await notifyCrud(c.db,resource,'deleted',row,row,actor,agencyId,actor.display_name||actor.email||'A teammate');
   return NextResponse.json({deleted:true});
 }

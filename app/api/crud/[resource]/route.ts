@@ -2,6 +2,7 @@ import {NextResponse} from 'next/server';
 import {validateRecord,stripProtected} from '@/lib/domain';
 import {scoreLead} from '@/lib/core';
 import {ctx,requireMember,checkAssignment,agentFilter,deliverInvitation,canInviteRole,normalizeEmail,fail} from '../_shared';
+import {notifyCrud} from '@/lib/notify';
 
 export async function GET(req:Request,{params}:{params:Promise<{resource:string}>}){
   const {resource}=await params; const c:any=await ctx(req,resource); if(c.error) return c.error;
@@ -41,6 +42,7 @@ export async function POST(req:Request,{params}:{params:Promise<{resource:string
   }
   if(error) return NextResponse.json({error:error.code==='23505'?'A pending invitation already exists for this email':error.message},{status:error.code==='23505'?409:400});
   await c.db.from('audit_logs').insert({agency_id:body.agency_id,actor:c.user.id,action:`${resource}.created`,entity:resource,entity_id:data.id});
+  await notifyCrud(c.db,resource,'created',data,null,actor,body.agency_id,actor.display_name||actor.email||'A teammate');
   const extra=resource==='agency_invitations'?await deliverInvitation(c,data,new URL(req.url).origin):{};
   return NextResponse.json({data,...extra},{status:201});
 }
