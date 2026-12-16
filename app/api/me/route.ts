@@ -6,6 +6,6 @@ export async function GET(req:Request){
   if(!user) return NextResponse.json({error:'Unauthenticated'},{status:401});
   const [{data:profile},{data:memberships}]=await Promise.all([
     db.from('profiles').select('*').eq('id',user.id).maybeSingle(),
-    db.from('members').select('agency_id,role,agencies(id,name,slug,default_language)').eq('user_id',user.id)]);
+    db.from('members').select('agency_id,role,agencies(id,name,slug,default_language,market,currency,timezone)').eq('user_id',user.id)]);
   return NextResponse.json({user:{id:user.id,email:user.email},profile,memberships:memberships||[]});
 }
