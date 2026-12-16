@@ -1,1 +1,8 @@
-export default function P(){return <main><h1>Privacy policy</h1><p>Consent recorded with timestamp. Real tenant data only with secure login and agency-only RLS access. Export/deletion on request. Demo data stays in browser.</p></main>}
+export default function P(){return <main className='legal'><p className='eyebrow'>ViewingDesk by NorthStay Studio</p><h1>Privacy policy</h1>
+<p>Last updated 16 December 2026. This page needs qualified legal review before public launch; it is an accurate product description, not a compliance certification.</p>
+<h2>What we store</h2><p>Agency, team, property, enquiry/lead, viewing, follow-up, conversation, notification and activity records are stored in our Supabase (Postgres) database and file storage — not only in your browser. Public enquiry consent is recorded with a timestamp. Access is limited by login, agency membership, role permissions and row-level security.</p>
+<h2>Markets</h2><p>Northern Cyprus and the Republic of Cyprus are configured as distinct markets (phone prefix, timezone, language defaults). Selecting one does not mean an agency operates in the other.</p>
+<h2>Integrations</h2><p>WhatsApp is manual: ViewingDesk prepares a wa.me link and the agent presses send; there is no WhatsApp Business API connection. Email and AI drafts only operate if the relevant provider keys are configured, and AI drafts require agent review. No online payments or Google Calendar sync are active during the pilot.</p>
+<h2>Your controls</h2><p>Agency owners/managers can export agency data as JSON from Settings. Owners can request agency closure there; deletion is verified manually so identity, retention duties and stored files are handled safely — it is not instant automated deletion.</p>
+<h2>Contact</h2><p>Questions: contact NorthStay Studio via the WhatsApp number on the homepage.</p>
+<p><a href='/terms'>Terms of service</a> · <a href='/'>Home</a></p></main>}

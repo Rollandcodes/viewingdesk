@@ -1,0 +1,7 @@
+export default function T(){return <main className='legal'><p className='eyebrow'>ViewingDesk by NorthStay Studio</p><h1>Terms of service</h1>
+<p>Last updated 16 December 2026. Pilot terms — qualified legal review is required before public launch. No legal registration, address or regulatory approval is claimed here.</p>
+<h2>The service</h2><p>ViewingDesk helps property agencies capture enquiries, qualify leads, coordinate viewings and follow up. During the supervised pilot it is provided as-is, with manual invoicing (€49 Starter / €99 Growth / €149 onboarding) and no online payment processing.</p>
+<h2>Agency responsibilities</h2><p>Agencies are responsible for the accuracy of listings, lawful contact with enquirers, consent, and reviewing any AI-drafted or templated message before sending. WhatsApp sending is manual (wa.me); ViewingDesk does not send WhatsApp messages for you.</p>
+<h2>Markets</h2><p>Northern Cyprus and the Republic of Cyprus are distinct configurations; agencies must select the market they actually operate in and follow its laws.</p>
+<h2>Data</h2><p>Owners/managers may export agency data. Closure/deletion is requested by the owner in Settings and completed after manual verification. See the <a href='/privacy'>privacy policy</a>.</p>
+<h2>Support</h2><p>Pilot support and issue reports: WhatsApp via the homepage number. Features marked inactive or requiring configuration are not part of the pilot promise.</p></main>}
