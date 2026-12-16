@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import './dashboard.css';
-import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing} from 'lucide-react';
+import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing,Menu,X} from 'lucide-react';
 import {browserClient,supabaseConfigured} from '@/lib/supabase';
 // @ts-ignore
 import {publicEnquiryUrl,qrImageUrl} from '@/lib/enquiry.mjs';
@@ -25,7 +25,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [navOpen,setNavOpen]=useState(false); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -139,14 +139,14 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     setSetting('logo_url',db.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl);
     setMsg('Logo uploaded — press Save settings to keep it.');
   }
-  const go=(id:string)=>{ if(settingsDirty&&id!==tab&&!confirm('You have unsaved settings changes. Leave without saving?')) return; setTab(id); history.replaceState(null,'',id==='overview'?'/dashboard':`/dashboard/${id}`);};
+  const go=(id:string)=>{ if(settingsDirty&&id!==tab&&!confirm('You have unsaved settings changes. Leave without saving?')) return; setTab(id); setNavOpen(false); if(typeof window!=='undefined'&&window.innerWidth<=860) window.scrollTo({top:0}); history.replaceState(null,'',id==='overview'?'/dashboard':`/dashboard/${id}`);};
   async function signOut(){await browserClient()?.auth.signOut(); location.href='/login';}
   const empty=(t:string)=><div className='empty'>{t}</div>;
   return <div className='shell'>
-    <aside className='sidebar'>
-      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Studio</small></span></a>
-      <nav className='side-nav' aria-label='Dashboard'>
-        {SECTIONS.map(([id,label])=>{const Icon=ICONS[id]; return <button key={id} aria-pressed={tab===id} onClick={()=>go(id)}>{Icon&&<Icon size={17} aria-hidden='true'/>}{label}</button>;})}
+    <aside className={`sidebar${navOpen?' nav-open':''}`}>
+      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Studio</small></span></a><button type='button' className='nav-toggle' aria-expanded={navOpen} aria-controls='dashboard-nav' aria-label={navOpen?'Close navigation menu':'Open navigation menu'} onClick={()=>setNavOpen(!navOpen)}>{navOpen?<X size={22} aria-hidden='true'/>:<Menu size={22} aria-hidden='true'/>}<span>{navOpen?'Close':'Menu'}</span></button>
+      <nav id='dashboard-nav' className='side-nav' aria-label='Dashboard'>
+        {SECTIONS.map(([id,label])=>{const Icon=ICONS[id]; return <button key={id} aria-pressed={tab===id} aria-current={tab===id?'page':undefined} onClick={()=>go(id)}>{Icon&&<Icon size={17} aria-hidden='true'/>}{label}</button>;})}
       </nav>
       <div className='side-foot'>
         {agency&&<div className='side-user'><b>{agency.name}</b>{role} · {agency.slug}<br/>{session?.user?.email}</div>}
@@ -343,5 +343,6 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <label>Responsible agent<select value={form.fagent||''} onChange={e=>setForm({...form,fagent:e.target.value})}><option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select></label><label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
           <button className='btn' disabled={!form.flead||!form.fdue} onClick={async()=>{const due=cyprusLocalToUtc(form.fdue); if(!due||new Date(due)<=new Date()){setMsg('Choose a future due date and time (Cyprus time) for the follow-up.');return;} if(await api('POST','follow_ups',{lead_id:form.flead,assigned_agent_id:form.fagent||null,due_utc:due,message:form.fmsg||'Follow up',completed_at:null,sent_at:null})) setForm((f:any)=>({...f,fmsg:'',fdue:defaultLocalTime(new Date(),9)}));}}>Add follow-up</button></section>}
     </main>
+    <nav className='mobile-quick-nav' aria-label='Quick navigation'>{[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['follow-ups','Follow-ups']].map(([id,label])=>{const Icon=ICONS[id];return <button key={id} aria-current={tab===id?'page':undefined} className={tab===id?'active':''} onClick={()=>go(id)}>{Icon&&<Icon size={20} aria-hidden='true'/>}<span>{label}</span></button>;})}</nav>
   </div>;
 }
