@@ -14,6 +14,8 @@ import {validateAgencySettings,agencySettingsFrom,SUPPORTED_LANGUAGES,CURRENCIES
 // @ts-ignore
 import {invitationState,canInviteRole,canManageMember,initials,memberStats,filterTeam} from '@/lib/team.mjs';
 // @ts-ignore
+import {onboardingChecklist} from '@/lib/onboarding.mjs';
+// @ts-ignore
 import {scopeData,dateRange,computeAnalytics,propertyPerformance,agentPerformance,actionCentre,activityTimeline,roleCards,DATE_PRESETS} from '@/lib/analytics.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
@@ -107,6 +109,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const an=computeAnalytics(scoped,range as any);
   const actions=actionCentre(scoped,new Date(),tz);
   const activity=activityTimeline(scoped,role);
+  const checklist=onboardingChecklist({agency,data,role});
   const cards=roleCards(role,session?.user?.id,scoped,new Date(),tz);
   const statCards=[
     [stats.totalEnquiries,'Total enquiries','All leads captured',''],[stats.newEnquiries,'New','Waiting for first reply','pink'],
@@ -167,6 +170,9 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
 
       {tab==='overview'&&<>
         <p className='meta-note'>Signed in as {role||'member'} · times in {tz} · real agency records only.</p>
+        {agency&&!checklist.complete&&<section className='panel' aria-label='Onboarding checklist'><div className='panel-head'><h2>Getting started</h2><span className='pill pill-hot'>{checklist.done}/{checklist.total} done · {checklist.percent}%</span></div>
+        <p className='meta-note'>Progress reflects your actual saved records — no sample data. <a href='/onboarding'>Resume guided setup</a></p>
+        <ul className='checklist'>{checklist.steps.map((s:any)=><li key={s.id} className={s.done?'done':''}><span className='mark' aria-hidden='true'>{s.done?'✓':'○'}</span><div className='who'><b>{s.label}</b><div className='meta'>{s.done?'Done':s.hint}</div></div>{!s.done&&<button className='btn btn-ghost btn-sm' onClick={()=>go(s.tab)}>Open</button>}</li>)}</ul></section>}
         <section className='stat-grid' aria-label='Key numbers'>{cards.map(([num,lbl,sub]:any)=><div key={lbl} className='stat'><div className='num'>{num}</div><div className='lbl'>{lbl}</div><div className='sub'>{sub}</div></div>)}</section>
         <div className='grid-2'>
           <section className='panel'><div className='panel-head'><h2>Action centre</h2><span className='pill pill-hot'>{actions.length}</span></div>
