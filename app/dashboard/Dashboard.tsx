@@ -40,8 +40,14 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     if(!session||!agencyId){setMsg('Sign in and create an agency first.');return;}
     const res=await fetch(`/api/crud/${resource}${id?`/${id}`:''}`,{method,headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:body?JSON.stringify({agency_id:agencyId,...body}):undefined});
     const j=await res.json().catch(()=>({}));
-    if(!res.ok){setMsg(j.error||JSON.stringify(j.errors||{}));return;}
-    setMsg('Saved to your agency workspace.'); await load(session.access_token,agencyId);
+    if(!res.ok){const errs=j.errors&&typeof j.errors==='object'?Object.entries(j.errors).map(([k,v])=>`${k.charAt(0).toUpperCase()+k.slice(1)}: ${String(v).toLowerCase()}`).join('. '):'';setMsg(j.error||errs||'Could not save. Please check the form and try again.');return false;}
+    setMsg('Saved to your agency workspace.'); await load(session.access_token,agencyId); return true;
+  }
+  async function addProperty(){
+    const title=String(form.title||'').trim(), area=String(form.parea||'').trim();
+    if(!title||!area){setMsg(`Please type ${!title&&!area?'a title and an area':!title?'a title':'an area'} for the property — the grey text is only an example.`);return;}
+    if(await api('POST','properties',{title,area,rent:form.rent||null,bedrooms:form.bedrooms||1,listing_type:'rent',status:'draft',available:true}))
+      setForm((f:any)=>({...f,title:'',parea:'',rent:'',bedrooms:''}));
   }
   const leadsAll=data.leads||[], properties=data.properties||[], viewings=data.viewings||[], followUps=data.follow_ups||[];
   const leads=useMemo(()=>filterLeads(leadsAll,{status,query}),[leadsAll,status,query]);
@@ -115,12 +121,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           <div className='meta'>{p.area} · €{p.rent}/month · {p.bedrooms} bed · {p.listing_type}</div></div>
           <div className='actions'><button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','properties',{status:p.status==='published'?'archived':'published'},p.id)}>{p.status==='published'?'Archive':'Publish'}</button>
           <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','properties',undefined,p.id)}>Delete</button></div></article>)}
-        <h3 style={{marginTop:26}}>Add property</h3><div className='form-grid'>
-          <label>Title<input placeholder='2-bed near the marina' onChange={e=>setForm({...form,title:e.target.value})}/></label>
-          <label>Area<input placeholder='Limassol / Lefke' onChange={e=>setForm({...form,parea:e.target.value})}/></label>
-          <label>Rent €/month<input placeholder='650' type='number' onChange={e=>setForm({...form,rent:Number(e.target.value)})}/></label>
-          <label>Bedrooms<input placeholder='2' type='number' onChange={e=>setForm({...form,bedrooms:Number(e.target.value)})}/></label>
-        </div><button className='btn' onClick={()=>api('POST','properties',{title:form.title,area:form.parea,rent:form.rent,bedrooms:form.bedrooms||1,listing_type:'rent',status:'draft',available:true})}>Add property</button></section>}
+        <h3 style={{marginTop:26}}>Add property</h3><p className='meta-note'>Title and area are required. Grey text is an example — type your own details.</p><div className='form-grid'>
+          <label>Title *<input required placeholder='e.g. 2-bed near the marina' value={form.title||''} onChange={e=>setForm({...form,title:e.target.value})}/></label>
+          <label>Area *<input required placeholder='e.g. Limassol / Lefke' value={form.parea||''} onChange={e=>setForm({...form,parea:e.target.value})}/></label>
+          <label>Rent €/month<input placeholder='e.g. 650' type='number' min='0' value={form.rent??''} onChange={e=>setForm({...form,rent:e.target.value===''?undefined:Number(e.target.value)})}/></label>
+          <label>Bedrooms<input placeholder='e.g. 2' type='number' min='0' value={form.bedrooms??''} onChange={e=>setForm({...form,bedrooms:e.target.value===''?undefined:Number(e.target.value)})}/></label>
+        </div><button className='btn' onClick={addProperty}>Add property</button></section>}
 
       {tab==='viewings'&&<section className='panel'><div className='panel-head'><h2>Viewings</h2><span className='pill pill-pink'>Agency confirms</span></div>
         <p className='lede'>A viewing counts as booked only after the agency confirms it. Times shown in Cyprus time; stored in UTC.</p>
