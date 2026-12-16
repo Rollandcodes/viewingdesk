@@ -22,3 +22,6 @@ Auth/onboarding/dashboard CRUD + expanded schema in `supabase/migrations/002_pha
 
 ## Live status 16 Dec 2026
 Next app deployed production https://viewingdesk.vercel.app (dpl_6mPkHttcNyX6jT6aLgZJdn2VkEii READY), landing preserved at / via rewrite to public/landing.html, /dashboard /login 200, public Supabase env vars set in Vercel. Migrations 001+002 run successfully by Rolland ~01:07 Cyprus 16 Dec 2026 (verified: agencies table exists, empty; Supabase reachable). Still pending: SUPABASE_SERVICE_ROLE_KEY in Vercel env + redeploy, Supabase Auth redirect https://viewingdesk.vercel.app/auth/callback, then Agency A/B RLS live test + sign-up/create-agency test. Until then enquiry storage/Auth/CRUD and RLS are not live-proven (unit tests 14/14).
+
+## ViewingDesk 2.0 (16 Dec 2026)
+Simulated public demo removed. Premium public site, both Cyprus markets, real Supabase dashboard routes. See docs/V2.md. Migration 003 to run in Supabase SQL Editor. Tests 20/20.

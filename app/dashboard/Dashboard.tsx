@@ -1,0 +1,158 @@
+'use client';
+import {useCallback,useEffect,useMemo,useState} from 'react';
+import {browserClient,supabaseConfigured} from '@/lib/supabase';
+// @ts-ignore pure JS shared with tests
+import {dashboardStats,filterLeads} from '@/lib/domain.mjs';
+// @ts-ignore
+import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
+
+export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
+const RES=['leads','properties','viewings','follow_ups','conversations','messages','members','subscriptions'];
+export default function Dashboard({initial='overview'}:{initial?:string}){
+  const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
+  const [session,setSession]=useState<any>(null); const [me,setMe]=useState<any>(null);
+  const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
+  const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
+  const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [form,setForm]=useState<any>({});
+  const memberships=me?.memberships||[];
+  const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
+  const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
+  const load=useCallback(async(token:string,aid:string)=>{
+    const out:any={};
+    await Promise.all(RES.map(async r=>{
+      const res=await fetch(`/api/crud/${r}?agencyId=${aid}`,{headers:{Authorization:`Bearer ${token}`}});
+      const j=await res.json().catch(()=>({})); out[r]=res.ok?(j.data||[]):[];
+      if(!res.ok) setMsg(j.error||`Could not load ${r}`);
+    }));
+    setData(out);
+  },[]);
+  useEffect(()=>{const db=browserClient(); if(!db){setLoading(false);return;}
+    db.auth.getSession().then(async({data:{session:s}})=>{
+      setSession(s);
+      if(s){const r=await fetch('/api/me',{headers:{Authorization:`Bearer ${s.access_token}`}}); const j=await r.json(); setMe(j);
+        const aid=j.memberships?.[0]?.agency_id; if(aid){setAgencyId(aid); await load(s.access_token,aid);}}
+      setLoading(false);
+    });},[load]);
+  async function api(method:string,resource:string,body?:any,id?:string){
+    if(!session||!agencyId){setMsg('Sign in and create an agency first.');return;}
+    const res=await fetch(`/api/crud/${resource}${id?`/${id}`:''}`,{method,headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:body?JSON.stringify({agency_id:agencyId,...body}):undefined});
+    const j=await res.json().catch(()=>({}));
+    if(!res.ok){setMsg(j.error||JSON.stringify(j.errors||{}));return;}
+    setMsg('Saved to your agency workspace.'); await load(session.access_token,agencyId);
+  }
+  const leadsAll=data.leads||[], properties=data.properties||[], viewings=data.viewings||[], followUps=data.follow_ups||[];
+  const leads=useMemo(()=>filterLeads(leadsAll,{status,query}),[leadsAll,status,query]);
+  const stats=dashboardStats({leads:leadsAll,viewings,followUps});
+  const statCards=[
+    [stats.totalEnquiries,'Total enquiries','All leads captured',''],[stats.newEnquiries,'New','Waiting for first reply','pink'],
+    [stats.qualified,'Qualified','Score 50 or above',''],[stats.highPriority,'High priority','Score 80+ — reply first','sun'],
+    [stats.pendingFollowUps,'Pending follow-ups','Due or overdue','pink'],[stats.viewingRequests,'Viewing requests','Awaiting confirmation','navy'],
+    [stats.confirmedViewings,'Confirmed viewings','Booked by the agency',''],[`${stats.viewingConversion}%`,'Viewing conversion','Enquiries to viewings','navy']];
+  const go=(id:string)=>{setTab(id); history.replaceState(null,'',id==='overview'?'/dashboard':`/dashboard/${id}`);};
+  async function signOut(){await browserClient()?.auth.signOut(); location.href='/login';}
+  const empty=(t:string)=><div className='empty'>{t}</div>;
+  return <div className='shell'>
+    <aside className='sidebar'>
+      <a className='brand' href='/'>Viewing<span>Desk</span><small>by NorthStay</small></a>
+      <nav className='side-nav' aria-label='Dashboard'>
+        {SECTIONS.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>go(id)}><span className='dot'/>{label}</button>)}
+      </nav>
+      <div className='side-foot'>
+        {agency&&<div className='side-user'><b>{agency.name}</b>{role} · {agency.slug}<br/>{session?.user?.email}</div>}
+        <a href='/onboarding'>Create agency</a><a href='/'>Back to site</a>
+        {session?<button className='btn btn-ghost btn-sm' onClick={signOut}>Sign out</button>:<a className='btn btn-sm' href='/login'>Sign in</a>}
+      </div>
+    </aside>
+    <main className='content'>
+      <div className='topbar'><div><p className='eyebrow'>Agency dashboard</p><h1>{SECTIONS.find(s=>s[0]===tab)?.[1]}</h1></div>
+      <div className='top-actions'><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button><a className='btn btn-sm' href='/onboarding'>Create agency</a></div></div>
+      {loading&&<p className='alert' role='status'>Loading your workspace…</p>}
+      {!loading&&!supabaseConfigured&&<div className='banner'><div><b>Supabase is not configured</b><p>Set the public Supabase URL and publishable key to enable real agency data.</p></div></div>}
+      {!loading&&supabaseConfigured&&!session&&<div className='banner'><div><b>Sign in to see your real leads</b><p>No sample data is shown. Your agency data is protected by row-level security.</p></div><a className='btn' href='/login'>Sign in</a></div>}
+      {!loading&&session&&memberships.length===0&&<div className='banner'><div><b>One step left: create your agency</b><p>Signed in as {session.user.email}. Create an agency to get your enquiry link and real dashboard.</p></div><a className='btn' href='/onboarding'>Create agency</a></div>}
+      {agency&&<div className='banner'><div><b>{agency.name} is connected</b><p>Role: {role} · Slug: {agency.slug} · Metrics below come from your real Supabase records.</p></div><span className='pill pill-hot'>Live agency</span></div>}
+      {memberships.length>1&&<label>Agency<select value={agencyId} onChange={async e=>{setAgencyId(e.target.value); if(session) await load(session.access_token,e.target.value);}}>{memberships.map((m:any)=><option key={m.agency_id} value={m.agency_id}>{m.agencies?.name||m.agency_id}</option>)}</select></label>}
+      {msg&&<p className='alert' role='status'>{msg}</p>}
+
+      {tab==='overview'&&<>
+        <section className='stat-grid' aria-label='Key numbers'>{statCards.map(([num,lbl,sub,cls]:any)=><div key={lbl} className={`stat ${cls}`}><div className='num'>{num}</div><div className='lbl'>{lbl}</div><div className='sub'>{sub}</div></div>)}</section>
+        <div className='grid-2'>
+          <section className='panel'><div className='panel-head'><h2>Reply first</h2><span className='pill pill-hot'>Hot leads</span></div>
+            {leadsAll.filter((l:any)=>(l.score??0)>=80).length===0?empty('No high-priority leads yet. New enquiries will appear here.')
+            :leadsAll.filter((l:any)=>(l.score??0)>=80).map((l:any)=><div className='item' key={l.id}><div className='who'><b>{l.name}</b><div className='meta'>{l.area} · €{l.budget}/month · {l.status}</div></div>
+              <div className='actions'><span className='pill pill-hot'>Score {l.score}</span><a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp reply</a></div></div>)}
+            <p className='meta-note'>WhatsApp opens pre-filled — you press send. Nothing is sent automatically.</p></section>
+          <section className='panel'><div className='panel-head'><h2>Next steps</h2></div><ol className='next-steps'>
+            <li><span className='n'>1</span><span><b>Add your properties</b> so enquiries match real listings.</span></li>
+            <li><span className='n'>2</span><span><b>Share your enquiry link</b> on WhatsApp, Instagram and listings.</span></li>
+            <li><span className='n'>3</span><span><b>Confirm viewings</b> — booked only after you confirm.</span></li>
+            <li><span className='n'>4</span><span><b>Clear follow-ups</b> due today.</span></li></ol></section>
+        </div></>}
+
+      {tab==='leads'&&<section className='panel'><div className='panel-head'><h2>Leads</h2><span className='pill'>{leads.length} shown</span></div>
+        <div className='toolbar'><label>Search<input placeholder='Name, area…' value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <label>Status filter<select value={status} onChange={e=>setStatus(e.target.value)}><option value=''>All statuses</option>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select></label></div>
+        {leads.length===0?empty('No leads yet. Add one below or share your enquiry link.')
+        :leads.map((l:any)=><article className='item' key={l.id}><div className='who'><b>{l.name}</b> <span className={`pill ${(l.score??0)>=80?'pill-hot':(l.score??0)>=50?'':'pill-grey'}`}>Score {l.score??'—'} · {l.priority||''}</span>
+          <div className='meta'>{l.area} · €{l.budget}/month · {l.phone} · {(l.score_reasons||[]).join(' · ')}</div></div>
+          <div className='actions'><select aria-label='Lead status' value={l.status} onChange={e=>api('PATCH','leads',{status:e.target.value},l.id)}>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select>
+          <a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp (you press send)</a>
+          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','leads',undefined,l.id)}>Delete</button></div></article>)}
+        <h3 style={{marginTop:26}}>Add lead</h3><div className='form-grid'>
+          <label>Name<input placeholder='Tenant name' onChange={e=>setForm({...form,name:e.target.value})}/></label>
+          <label>WhatsApp<input placeholder='+357… or +90…' onChange={e=>setForm({...form,phone:e.target.value})}/></label>
+          <label>Area<input placeholder='Limassol, Lefke, Girne…' onChange={e=>setForm({...form,area:e.target.value})}/></label>
+          <label>Budget €/month<input placeholder='650' type='number' onChange={e=>setForm({...form,budget:Number(e.target.value)})}/></label>
+          <label>Language<select onChange={e=>setForm({...form,language:e.target.value})}><option value='en'>English</option><option value='tr'>Türkçe</option><option value='ru'>Русский</option><option value='el'>Ελληνικά</option></select></label>
+        </div><button className='btn' onClick={()=>api('POST','leads',{name:form.name,phone:form.phone,area:form.area,budget:form.budget,language:form.language||'en',status:'new',source:'manual'})}>Add lead</button></section>}
+
+      {tab==='properties'&&<section className='panel'><div className='panel-head'><h2>Properties</h2><span className='pill'>{properties.length} listed</span></div>
+        {properties.length===0?empty('No properties yet. Add your first listing below.')
+        :properties.map((p:any)=><article className='item' key={p.id}><div className='who'><b>{p.title}</b> <span className={`pill ${p.status==='published'?'':'pill-grey'}`}>{p.status}</span>
+          <div className='meta'>{p.area} · €{p.rent}/month · {p.bedrooms} bed · {p.listing_type}</div></div>
+          <div className='actions'><button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','properties',{status:p.status==='published'?'archived':'published'},p.id)}>{p.status==='published'?'Archive':'Publish'}</button>
+          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','properties',undefined,p.id)}>Delete</button></div></article>)}
+        <h3 style={{marginTop:26}}>Add property</h3><div className='form-grid'>
+          <label>Title<input placeholder='2-bed near the marina' onChange={e=>setForm({...form,title:e.target.value})}/></label>
+          <label>Area<input placeholder='Limassol / Lefke' onChange={e=>setForm({...form,parea:e.target.value})}/></label>
+          <label>Rent €/month<input placeholder='650' type='number' onChange={e=>setForm({...form,rent:Number(e.target.value)})}/></label>
+          <label>Bedrooms<input placeholder='2' type='number' onChange={e=>setForm({...form,bedrooms:Number(e.target.value)})}/></label>
+        </div><button className='btn' onClick={()=>api('POST','properties',{title:form.title,area:form.parea,rent:form.rent,bedrooms:form.bedrooms||1,listing_type:'rent',status:'draft',available:true})}>Add property</button></section>}
+
+      {tab==='viewings'&&<section className='panel'><div className='panel-head'><h2>Viewings</h2><span className='pill pill-pink'>Agency confirms</span></div>
+        <p className='lede'>A viewing counts as booked only after the agency confirms it. Times shown in Cyprus time; stored in UTC.</p>
+        {viewings.length===0?empty('No viewings yet. Request one for a lead.')
+        :viewings.map((v:any)=><article className='item' key={v.id}><div className='who'><b>{cyprusTime(v.time_utc)}</b><div className='meta'>Status: {v.status}</div></div>
+          <div className='actions'><select aria-label='Viewing status' value={v.status} onChange={e=>api('PATCH','viewings',{status:e.target.value},v.id)}>{['requested','pending_confirmation','confirmed','completed','cancelled','rescheduled','no-show'].map(s=><option key={s}>{s}</option>)}</select>
+          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','viewings',undefined,v.id)}>Delete</button></div></article>)}
+        <p style={{marginTop:18}}><button className='btn' disabled={!leadsAll[0]} onClick={()=>api('POST','viewings',{lead_id:leadsAll[0]?.id,property_id:properties[0]?.id||null,time_utc:new Date(Date.now()+864e5).toISOString(),status:'requested'})}>Request viewing tomorrow (first lead)</button></p></section>}
+
+      {tab==='inbox'&&<section className='panel'><div className='panel-head'><h2>Inbox</h2><span className='pill'>Manual WhatsApp</span></div>
+        <p className='lede'>Conversations recorded for your agency. WhatsApp is click-to-chat in version 1 — you press send. Official WhatsApp Business API is phase 2.</p>
+        {(data.conversations||[]).length===0?empty('No conversations recorded yet. Lead replies open in WhatsApp and can be logged here.')
+        :(data.conversations||[]).map((c:any)=><article className='item' key={c.id}><div className='who'><b>{c.channel}</b><div className='meta'>{c.status} · lead {String(c.lead_id).slice(0,8)}</div></div></article>)}
+        {(data.messages||[]).slice(0,20).map((m:any)=><article className='item' key={m.id}><div className='who'><b>{m.direction}</b><div className='meta'>{m.body}</div></div><span className='pill pill-grey'>{m.delivery}</span></article>)}</section>}
+
+      {tab==='team'&&<section className='panel'><div className='panel-head'><h2>Team</h2><span className='pill'>{(data.members||[]).length} members</span></div>
+        {(data.members||[]).length===0?empty('No members loaded. Sign in to your agency.')
+        :(data.members||[]).map((m:any)=><article className='item' key={m.user_id}><div className='who'><b>{String(m.user_id).slice(0,8)}…</b><div className='meta'>Role: {m.role}</div></div><span className='pill'>{m.role}</span></article>)}
+        <p className='meta-note'>Owners manage members; managers run leads, properties and viewings; agents work assigned records. Invitations are handled during pilot onboarding.</p></section>}
+
+      {tab==='analytics'&&<section className='panel'><div className='panel-head'><h2>Analytics</h2><span className='pill'>Real records</span></div>
+        {[['Total enquiries',stats.totalEnquiries],['Qualified (50+)',stats.qualified],['High priority (80+)',stats.highPriority],['Confirmed viewings',stats.confirmedViewings],['Pending follow-ups',stats.pendingFollowUps]].map(([l,v]:any)=>{
+          const max=Math.max(1,stats.totalEnquiries); return <div className='bar-row' key={l}><span>{l}</span><span className='bar'><i style={{width:`${Math.min(100,(v/max)*100)}%`}}/></span><span>{v}</span></div>;})}
+        <p className='meta-note'>Viewing conversion: {stats.viewingConversion}%. Charts update from your agency records only.</p></section>}
+
+      {tab==='settings'&&<section className='panel'><div className='panel-head'><h2>Settings</h2></div>
+        {agency?<><div className='item'><div className='who'><b>{agency.name}</b><div className='meta'>Slug: {agency.slug} · Language: {agency.default_language||'en'} · Timezone: {agency.timezone||'Asia/Nicosia'}</div></div><span className='pill pill-hot'>{role}</span></div>
+        <div className='item'><div className='who'><b>Subscription</b><div className='meta'>{(data.subscriptions||[])[0]?`${data.subscriptions[0].plan} · ${data.subscriptions[0].status}`:'Starter trial · manual invoice during pilot'}</div></div><span className='pill'>€49 / €99</span></div>
+        <p className='meta-note'>Market (Republic of Cyprus / Northern Cyprus), currency, operating hours and enquiry link are configured during onboarding; migration 003 adds these fields. Data export/deletion: contact NorthStay during pilot.</p></>
+        :empty('Sign in and create an agency to manage settings.')}</section>}
+
+      {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>!f.sent_at).length} due</span></div>
+        {followUps.length===0?empty('Nothing due. You are all caught up.')
+        :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{cyprusTime(f.due_utc)} · {f.sent_at?'sent':'due'}</div></div>
+          <div className='actions'>{!f.sent_at&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{sent_at:new Date().toISOString()},f.id)}>Mark sent</button>}</div></article>)}</section>}
+    </main>
+  </div>;
+}
