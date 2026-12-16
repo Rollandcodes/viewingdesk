@@ -93,3 +93,10 @@ preview is checked and migration 007 is run. NOT cleared for unsupervised
 external pilot until VD-01 live cross-agency tests and invitation acceptance
 pass with Agency B. Remaining blockers: VD-01 live proof, VD-08 live accept,
 VD-09–VD-14 as above.
+
+## Production merge update (16 Dec 2026 evening)
+- Founder ran migration 007 and approved merge.
+- PR #5 merged to main: c8912d7061663b792d993278dfc31c8f7017a518.
+- Vercel production deployment dpl_J1JLVKUrPCFjtJmxKXKtynWV9BaM READY, target production, built from main c8912d7, aliased viewingdesk.vercel.app.
+- Live verified HTTP 200: homepage, /dashboard, /enquire/vd-test-agency-a.
+- D1-D5 fixes are live in production. VD-01 remains PARTIAL: database-level cross-agency CRUD/storage/invitation tests with Agency B still outstanding; not unsupervised-pilot-ready.
