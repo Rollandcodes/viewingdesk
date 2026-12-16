@@ -6,7 +6,7 @@ import {browserClient,supabaseConfigured} from '@/lib/supabase';
 // @ts-ignore
 import {publicEnquiryUrl,qrImageUrl} from '@/lib/enquiry.mjs';
 // @ts-ignore pure JS shared with tests
-import {dashboardStats,filterLeads,PHOTO_BUCKET,validatePhotoFile,photoPath} from '@/lib/domain.mjs';
+import {dashboardStats,filterLeads,PHOTO_BUCKET,validatePhotoFile,photoPath,MARKETS,marketLabel,marketConfig,memberLabel,isFollowUpOpen,followUpState,cyprusLocalToUtc,defaultLocalTime,viewingNames} from '@/lib/domain.mjs';
 // @ts-ignore
 import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
 
@@ -19,7 +19,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState('');
-  const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [form,setForm]=useState<any>({});
+  const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -27,7 +27,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const load=useCallback(async(token:string,aid:string)=>{
     const out:any={};
     await Promise.all(RES.map(async r=>{
-      const res=await fetch(`/api/crud/${r}?agencyId=${aid}`,{headers:{Authorization:`Bearer ${token}`}});
+      const res=await fetch(`/api/crud/${r}?agencyId=${aid}`,{cache:'no-store',headers:{Authorization:`Bearer ${token}`}});
       const j=await res.json().catch(()=>({})); out[r]=res.ok?(j.data||[]):[];
       if(!res.ok) setMsg(j.error||`Could not load ${r}`);
     }));
@@ -40,6 +40,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         const aid=j.memberships?.[0]?.agency_id; if(aid){setAgencyId(aid); await load(s.access_token,aid);}}
       setLoading(false);
     });},[load]);
+  const refresh=useCallback(async()=>{if(session&&agencyId) await load(session.access_token,agencyId);},[session,agencyId,load]);
+  useEffect(()=>{refresh();},[tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{const onFocus=()=>refresh(); const onVis=()=>{if(document.visibilityState==='visible')refresh();};
+    window.addEventListener('focus',onFocus); document.addEventListener('visibilitychange',onVis);
+    const t=setInterval(()=>{if(document.visibilityState==='visible')refresh();},30000);
+    return ()=>{window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onVis);clearInterval(t);};},[refresh]);
   async function api(method:string,resource:string,body?:any,id?:string){
     if(!session||!agencyId){setMsg('Sign in and create an agency first.');return;}
     const res=await fetch(`/api/crud/${resource}${id?`/${id}`:''}`,{method,headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:body?JSON.stringify({agency_id:agencyId,...body}):undefined});
@@ -103,12 +109,12 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     </aside>
     <main className='content'>
       <div className='topbar'><div><p className='eyebrow'>Agency dashboard</p><h1>{SECTIONS.find(s=>s[0]===tab)?.[1]}</h1></div>
-      <div className='top-actions'><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button><a className='btn btn-sm' href='/onboarding'>Create agency</a></div></div>
+      <div className='top-actions'><button className='btn btn-ghost btn-sm' onClick={refresh}>Refresh</button><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button><a className='btn btn-sm' href='/onboarding'>Create agency</a></div></div>
       {loading&&<p className='alert' role='status'>Loading your workspace…</p>}
       {!loading&&!supabaseConfigured&&<div className='banner'><div><b>Supabase is not configured</b><p>Set the public Supabase URL and publishable key to enable real agency data.</p></div></div>}
       {!loading&&supabaseConfigured&&!session&&<div className='banner'><div><b>Sign in to see your real leads</b><p>No sample data is shown. Your agency data is protected by row-level security.</p></div><a className='btn' href='/login'>Sign in</a></div>}
       {!loading&&session&&memberships.length===0&&<div className='banner'><div><b>One step left: create your agency</b><p>Signed in as {session.user.email}. Create an agency to get your enquiry link and real dashboard.</p></div><a className='btn' href='/onboarding'>Create agency</a></div>}
-      {agency&&<div className='banner'><div><b>{agency.name} is connected</b><p>Role: {role} · Slug: {agency.slug} · Metrics below come from your real Supabase records.</p></div><span className='pill pill-hot'>Live agency</span></div>}
+      {agency&&<div className='banner'><div><b>{agency.name} is connected</b><p>Role: {role} · Slug: {agency.slug} · Market: {marketLabel(agency.market)} · Metrics below come from your real Supabase records.</p></div><span className='pill pill-hot'>Live agency</span></div>}
       {memberships.length>1&&<label>Agency<select value={agencyId} onChange={async e=>{setAgencyId(e.target.value); if(session) await load(session.access_token,e.target.value);}}>{memberships.map((m:any)=><option key={m.agency_id} value={m.agency_id}>{m.agencies?.name||m.agency_id}</option>)}</select></label>}
       {msg&&<p className='alert' role='status'>{msg}</p>}
 
@@ -143,7 +149,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         :leads.map((l:any)=><article className='item' key={l.id}><div className='who'><b>{l.name}</b> <span className={`pill ${(l.score??0)>=80?'pill-hot':(l.score??0)>=50?'':'pill-grey'}`}>Score {l.score??'—'} · {l.priority||''}</span>
           <div className='meta'>{l.area} · €{l.budget}/month · {l.phone} · {(l.score_reasons||[]).join(' · ')}</div></div>
           <div className='actions'><select aria-label='Lead status' value={l.status} onChange={e=>api('PATCH','leads',{status:e.target.value},l.id)}>{['new','contacted','viewing_booked','closed'].map(s=><option key={s}>{s}</option>)}</select>
-          <select aria-label='Assign agent' value={l.assigned_agent_id||''} onChange={e=>api('PATCH','leads',{assigned_agent_id:e.target.value||null},l.id)}><option value=''>Unassigned</option>{(data.members||[]).map((m:any)=><option key={m.user_id} value={m.user_id}>{m.role} {String(m.user_id).slice(0,6)}</option>)}</select>
+          <select aria-label='Assign agent' value={l.assigned_agent_id||''} onChange={e=>api('PATCH','leads',{assigned_agent_id:e.target.value||null},l.id)}><option value=''>Unassigned</option>{(data.members||[]).map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select>
           <a className='btn btn-teal btn-sm' target='_blank' href={waLink(l.phone,templateReply(l))}>WhatsApp (you press send)</a>
           <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','leads',undefined,l.id)}>Delete</button></div></article>)}
         <h3 style={{marginTop:26}}>Add lead</h3><div className='form-grid'>
@@ -174,14 +180,14 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       {tab==='viewings'&&<section className='panel'><div className='panel-head'><h2>Viewings</h2><span className='pill pill-pink'>Agency confirms</span></div>
         <p className='lede'>A viewing counts as booked only after the agency confirms it. Times shown in Cyprus time; stored in UTC.</p>
         {viewings.length===0?empty('No viewings yet. Request one for a lead.')
-        :viewings.map((v:any)=><article className='item' key={v.id}><div className='who'><b>{cyprusTime(v.time_utc)}</b><div className='meta'>Status: {v.status}</div></div>
+        :viewings.map((v:any)=>{const n=viewingNames(v,leadsAll,properties); return <article className='item' key={v.id}><div className='who'><b>{n.lead} — {n.property}</b><div className='meta'>{cyprusTime(v.time_utc)} · Status: {v.status}</div></div>
           <div className='actions'><select aria-label='Viewing status' value={v.status} onChange={e=>api('PATCH','viewings',{status:e.target.value},v.id)}>{['requested','proposed','pending_confirmation','confirmed','completed','cancelled','rescheduled','no-show'].map(s=><option key={s}>{s}</option>)}</select>
-          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','viewings',undefined,v.id)}>Delete</button></div></article>)}
+          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','viewings',undefined,v.id)}>Delete</button></div></article>;})}
         <h3 style={{marginTop:26}}>Request viewing</h3><div className='form-grid'>
           <label>Lead<select onChange={e=>setForm({...form,vlead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
           <label>Property<select onChange={e=>setForm({...form,vprop:e.target.value})}><option value=''>No property</option>{properties.map((x:any)=><option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
-          <label>Date & time (Cyprus)<input type='datetime-local' onChange={e=>setForm({...form,vtime:e.target.value})}/></label></div>
-          <button className='btn' disabled={!form.vlead||!form.vtime} onClick={()=>api('POST','viewings',{lead_id:form.vlead,property_id:form.vprop||null,time_utc:new Date(form.vtime).toISOString(),status:'requested'})}>Request viewing</button>
+          <label>Date & time (Cyprus)<input type='datetime-local' value={form.vtime||''} onChange={e=>setForm({...form,vtime:e.target.value})}/></label></div>
+          <button className='btn' disabled={!form.vlead||!form.vtime} onClick={()=>api('POST','viewings',{lead_id:form.vlead,property_id:form.vprop||null,time_utc:cyprusLocalToUtc(form.vtime),status:'requested'})}>Request viewing</button>
           <p className='meta-note'>Reminders: email reminders are not active until Resend is configured — nothing is simulated as sent.</p></section>}
 
       {tab==='inbox'&&<section className='panel'><div className='panel-head'><h2>Inbox</h2><span className='pill'>Manual WhatsApp</span></div>
@@ -192,7 +198,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
 
       {tab==='team'&&<section className='panel'><div className='panel-head'><h2>Team</h2><span className='pill'>{(data.members||[]).length} members</span></div>
         {(data.members||[]).length===0?empty('No members loaded. Sign in to your agency.')
-        :(data.members||[]).map((m:any)=><article className='item' key={m.user_id}><div className='who'><b>{String(m.user_id).slice(0,8)}…</b><div className='meta'>Role: {m.role}</div></div><span className='pill'>{m.role}</span></article>)}
+        :(data.members||[]).map((m:any)=><article className='item' key={m.user_id}><div className='who'><b>{memberLabel(m,session?.user)}</b><div className='meta'>Role: {m.role}</div></div><span className='pill'>{m.role}</span></article>)}
         <h3 style={{marginTop:26}}>Invite teammate</h3><div className='form-grid'>
           <label>Email<input type='email' placeholder='agent@agency.com' onChange={e=>setForm({...form,inviteEmail:e.target.value})}/></label>
           <label>Role<select onChange={e=>setForm({...form,inviteRole:e.target.value})}><option value='agent'>Agent</option><option value='manager'>Manager</option></select></label></div>
@@ -206,19 +212,20 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         <p className='meta-note'>Viewing conversion: {stats.viewingConversion}%. Charts update from your agency records only.</p></section>}
 
       {tab==='settings'&&<section className='panel'><div className='panel-head'><h2>Settings</h2></div>
-        {agency?<><div className='item'><div className='who'><b>{agency.name}</b><div className='meta'>Slug: {agency.slug} · Language: {agency.default_language||'en'} · Timezone: {agency.timezone||'Asia/Nicosia'}</div></div><span className='pill pill-hot'>{role}</span></div>
+        {agency?<><div className='item'><div className='who'><b>{agency.name}</b><div className='meta'>Slug: {agency.slug} · Market: {marketLabel(agency.market)} · Language: {agency.default_language||'en'} · Timezone: {agency.timezone||marketConfig(agency.market).timezone||'Asia/Nicosia'} · Currency: {agency.currency||'EUR'}</div></div><span className='pill pill-hot'>{role}</span></div>
         <div className='item'><div className='who'><b>Subscription</b><div className='meta'>{(data.subscriptions||[])[0]?`${data.subscriptions[0].plan} · ${data.subscriptions[0].status}`:'Starter trial · manual invoice during pilot'}</div></div><span className='pill'>€49 / €99</span></div>
-        <p className='meta-note'>Market (Republic of Cyprus / Northern Cyprus), currency, operating hours and enquiry link are configured during onboarding; migration 003 adds these fields. Data export/deletion: contact NorthStay Studio during pilot.</p></>
+        <div className='form-grid'><label>Market<select value={agency.market||''} disabled={!['owner','manager'].includes(role)} onChange={async e=>{const m=e.target.value; const db=browserClient(); if(!db||!agencyId)return; const {error}=await db.from('agencies').update({market:m,timezone:marketConfig(m).timezone,currency:marketConfig(m).currency}).eq('id',agencyId); if(error){setMsg(`Could not save market: ${error.message}`);return;} setMe((prev:any)=>({...prev,memberships:prev.memberships.map((x:any)=>x.agency_id===agencyId?{...x,agencies:{...x.agencies,market:m,timezone:marketConfig(m).timezone,currency:marketConfig(m).currency}}:x)})); setMsg(`Market saved: ${marketLabel(m)}. The two Cyprus markets stay configured separately.`);}}><option value='' disabled>Choose market</option>{Object.entries(MARKETS).map(([v,c]:any)=><option key={v} value={v}>{c.label} ({c.phonePrefix})</option>)}</select></label></div>
+        <p className='meta-note'>Northern Cyprus and Republic of Cyprus are distinct markets with separate timezone/phone configuration — never treated as one jurisdiction. Data export/deletion: contact NorthStay Studio during pilot.</p></>
         :empty('Sign in and create an agency to manage settings.')}</section>}
 
-      {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>!f.sent_at).length} due</span></div>
+      {tab==='follow-ups'&&<section className='panel'><div className='panel-head'><h2>Follow-ups due</h2><span className='pill pill-hot'>{followUps.filter((f:any)=>isFollowUpOpen(f)).length} open</span></div>
         {followUps.length===0?empty('Nothing due. You are all caught up.')
-        :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{cyprusTime(f.due_utc)} · {f.completed_at||f.sent_at?'completed':new Date(f.due_utc)<new Date()?'OVERDUE':'due'}</div></div>
-          <div className='actions'>{!f.completed_at&&!f.sent_at&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString(),sent_at:new Date().toISOString()},f.id)}>Mark complete</button>}</div></article>)}<h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
+        :followUps.map((f:any)=><article className='item' key={f.id}><div className='who'><b>{f.message||'Follow up'}</b><div className='meta'>{leadsAll.find((l:any)=>l.id===f.lead_id)?.name||'Lead'} · Due {cyprusTime(f.due_utc)} (Cyprus) · {followUpState(f)==='overdue'?'OVERDUE':followUpState(f)}</div></div>
+          <div className='actions'>{isFollowUpOpen(f)&&<button className='btn btn-teal btn-sm' onClick={()=>api('PATCH','follow_ups',{completed_at:new Date().toISOString()},f.id)}>Mark complete</button>}</div></article>)}<h3 style={{marginTop:26}}>Add follow-up</h3><div className='form-grid'>
           <label>Lead<select onChange={e=>setForm({...form,flead:e.target.value})}><option value=''>Choose lead</option>{leadsAll.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-          <label>Due<input type='datetime-local' onChange={e=>setForm({...form,fdue:e.target.value})}/></label>
+          <label>Due (Cyprus time)<input type='datetime-local' value={form.fdue||''} onChange={e=>setForm({...form,fdue:e.target.value})}/></label>
           <label>Note<input placeholder='Call about viewing' onChange={e=>setForm({...form,fmsg:e.target.value})}/></label></div>
-          <button className='btn' disabled={!form.flead||!form.fdue} onClick={()=>api('POST','follow_ups',{lead_id:form.flead,due_utc:new Date(form.fdue).toISOString(),message:form.fmsg||'Follow up'})}>Add follow-up</button></section>}
+          <button className='btn' disabled={!form.flead||!form.fdue} onClick={async()=>{const due=cyprusLocalToUtc(form.fdue); if(!due||new Date(due)<=new Date()){setMsg('Choose a future due date and time (Cyprus time) for the follow-up.');return;} if(await api('POST','follow_ups',{lead_id:form.flead,due_utc:due,message:form.fmsg||'Follow up',completed_at:null,sent_at:null})) setForm((f:any)=>({...f,fmsg:'',fdue:defaultLocalTime(new Date(),9)}));}}>Add follow-up</button></section>}
     </main>
   </div>;
 }
