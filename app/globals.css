@@ -230,3 +230,7 @@ table{width:100%;border-collapse:collapse}th{font-size:12px;letter-spacing:.04em
 .vd2-cta{background:#b8246b;color:#fff;text-align:center;padding:90px 5vw}.vd2-cta h2{font-size:clamp(36px,5vw,64px)}
 .vd2-footer{background:#0a1426;color:#cbd8e8;padding:48px 5vw;display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}.vd2-footer a{color:#fff;margin-right:18px}
 @media(max-width:900px){.vd2-nav nav{display:none}.vd2-hero,.vd2-showcase{grid-template-columns:1fr;padding-top:44px}.vd2-dash{transform:none}.vd2-dash-body{grid-template-columns:1fr}.vd2-dash aside{flex-direction:row;flex-wrap:wrap}.vd2-kpis,.vd2-bento,.vd2-prices,.vd2-steps{grid-template-columns:1fr}.vd2-bento .big,.vd2-bento .wide{grid-column:auto}.vd2-section{padding:56px 20px}}
+/* Stage 3.5 onboarding */
+.onboarding-card{max-width:560px}.onboarding-card .btn{margin-top:10px;min-height:48px}.onboarding-card input,.onboarding-card select,.onboarding-card textarea{font-size:16px}
+.onboarding-card .lang-row{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 12px}.onboarding-card .lang-check{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 13px;min-height:48px;cursor:pointer}.onboarding-card .lang-check input{width:auto;margin:0}
+@media(max-width:640px){.onboarding-card .form-grid{grid-template-columns:1fr}.onboarding-card{max-width:100%}}

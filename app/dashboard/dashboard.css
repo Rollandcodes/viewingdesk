@@ -189,3 +189,6 @@
   .shell .stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .shell .grid-2{grid-template-columns:1fr}
 }
+/* Stage 3.5 checklist */
+.shell .checklist{list-style:none;margin:0;padding:0;display:grid;gap:10px}.shell .checklist li{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px}.shell .checklist .mark{font-weight:900;color:var(--teal-d)}.shell .checklist li.done{opacity:.75}.shell .checklist .who{flex:1;min-width:0}
+@media(max-width:640px){.shell .checklist li{flex-wrap:wrap}.shell .checklist .btn{width:100%;min-height:48px}}
