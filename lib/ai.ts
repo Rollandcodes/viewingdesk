@@ -145,3 +145,33 @@ export async function generateCommunication({db,agencyId,context,request,idempot
     return {...base,source:'unavailable',aiStatus:e.code||'provider_unavailable',result:null,
       message:'AI is unavailable right now. No credits were settled; history and manual drafting remain available.'};}
 }
+
+// @ts-ignore pure JS core
+import {buildInsightsPrompt,parseInsightsSummary} from './insights.mjs';
+export async function generateInsightsSummary({db,agencyId,insights,kind,idempotencyKey}:any){
+  const cfg=aiConfig(); const prompt=buildInsightsPrompt(insights,kind);
+  const base={requiresApproval:false,neverAutoSent:true,metricsSource:'verified-crm-aggregates'};
+  const v=validateAiInput(prompt,cfg);
+  if(!v.ok)return {...base,source:'unavailable',aiStatus:'invalid_input',error:v.error,summary:null};
+  if(!cfg.configured)return {...base,source:'unavailable',aiStatus:'provider_key_missing',summary:null,
+    message:'AI provider is not configured yet. Verified metrics, attention signals and rule-based recommendations above still work; no AI summary was fabricated.'};
+  const est=reserveEstimate(prompt.length,600);
+  const {data:reservation,error:reserveError}=await db.rpc('reserve_ai_credits',{p_agency_id:agencyId,p_feature:'agency_insights',
+    p_estimated_credits:est,p_idempotency_key:idempotencyKey||crypto.randomUUID(),p_provider:cfg.provider,p_model:cfg.model});
+  if(reserveError){const exhausted=/insufficient|exhausted/i.test(reserveError.message||'');
+    return {...base,source:'unavailable',aiStatus:exhausted?'credits_exhausted':'ai_unavailable',summary:null,
+      message:exhausted?'AI credits exhausted. Rule-based insights remain available.':'AI usage accounting is not available yet.'};}
+  const eventId=reservation?.id||reservation;
+  try{const provider=createAnthropicProvider({apiKey:process.env.ANTHROPIC_API_KEY,model:cfg.model});
+    const out=await provider.generate({system:'You summarise verified agency aggregates for owners. Never invent statistics, causes or agent quality judgements. Output JSON only.',prompt,maxOutputTokens:600});
+    const summary=parseInsightsSummary(out.text,insights);
+    if(!summary)throw Object.assign(new Error('AI summary contained unsupported claims'),{code:'provider_invalid_output'});
+    const credits=creditsForTokens(out.inputTokens,out.outputTokens);
+    await db.rpc('settle_ai_usage',{p_event_id:eventId,p_input_tokens:out.inputTokens,p_output_tokens:out.outputTokens,
+      p_credits_consumed:credits,p_estimated_cost_usd:estimateCostUsd(out.inputTokens,out.outputTokens,cfg)});
+    return {...base,source:'ai-generated',aiStatus:'configured_not_tested',provider:out.provider,model:out.model,summary,
+      usage:{inputTokens:out.inputTokens,outputTokens:out.outputTokens,credits}};
+  }catch(e:any){await db.rpc('release_ai_reservation',{p_event_id:eventId,p_error_code:e.code||'provider_unavailable'}).catch(()=>{});
+    return {...base,source:'unavailable',aiStatus:e.code||'provider_unavailable',summary:null,
+      message:'AI summary unavailable right now. No credits were settled; verified metrics remain available.'};}
+}
