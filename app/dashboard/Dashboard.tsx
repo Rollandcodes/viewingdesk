@@ -4,18 +4,19 @@ import './dashboard.css';
 import {LayoutDashboard,Users,Building2,CalendarClock,MessageSquareText,UserCog,LineChart,Settings,BellRing} from 'lucide-react';
 import {browserClient,supabaseConfigured} from '@/lib/supabase';
 // @ts-ignore pure JS shared with tests
-import {dashboardStats,filterLeads} from '@/lib/domain.mjs';
+import {dashboardStats,filterLeads,PHOTO_BUCKET,validatePhotoFile,photoPath} from '@/lib/domain.mjs';
 // @ts-ignore
 import {waLink,templateReply,cyprusTime} from '@/lib/core.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing};
-const RES=['leads','properties','viewings','follow_ups','conversations','messages','members','subscriptions'];
+const RES=['leads','properties','property_images','viewings','follow_ups','conversations','messages','members','subscriptions'];
 export default function Dashboard({initial='overview'}:{initial?:string}){
   const [tab,setTab]=useState(SECTIONS.some(s=>s[0]===initial)?initial:'overview');
   const [session,setSession]=useState<any>(null); const [me,setMe]=useState<any>(null);
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
+  const [uploading,setUploading]=useState('');
   const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [form,setForm]=useState<any>({});
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
@@ -48,6 +49,31 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     if(!title||!area){setMsg(`Please type ${!title&&!area?'a title and an area':!title?'a title':'an area'} for the property — the grey text is only an example.`);return;}
     if(await api('POST','properties',{title,area,rent:form.rent||null,bedrooms:form.bedrooms||1,listing_type:'rent',status:'draft',available:true}))
       setForm((f:any)=>({...f,title:'',parea:'',rent:'',bedrooms:''}));
+  }
+  const photoUrl=(path:string)=>browserClient()?.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl||'';
+  async function uploadPhotos(property:any,files:FileList|null){
+    const db=browserClient(); if(!db||!session||!agencyId||!files?.length) return;
+    setUploading(property.id);
+    let saved=0;
+    for(const file of Array.from(files).slice(0,10)){
+      const bad=validatePhotoFile(file);
+      if(bad){setMsg(`${file.name}: ${bad}`); continue;}
+      const path=photoPath(agencyId,property.id,file,`${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
+      const up=await db.storage.from(PHOTO_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+      if(up.error){setMsg(/bucket|not found/i.test(up.error.message)?'Photo storage is not set up yet — run migration 005 in Supabase, then try again.':`Upload failed: ${up.error.message}`); continue;}
+      const ok=await api('POST','property_images',{property_id:property.id,storage_path:path,alt_text:property.title||file.name,sort_order:saved});
+      if(ok) saved++; else await db.storage.from(PHOTO_BUCKET).remove([path]);
+    }
+    setUploading('');
+    if(saved) setMsg(`${saved} photo${saved>1?'s':''} added to ${property.title}.`);
+    if(session) await load(session.access_token,agencyId);
+  }
+  async function deletePhoto(img:any){
+    const db=browserClient(); if(!db) return;
+    if(await api('DELETE','property_images',undefined,img.id)){
+      await db.storage.from(PHOTO_BUCKET).remove([img.storage_path]);
+      setMsg('Photo removed.');
+    }
   }
   const leadsAll=data.leads||[], properties=data.properties||[], viewings=data.viewings||[], followUps=data.follow_ups||[];
   const leads=useMemo(()=>filterLeads(leadsAll,{status,query}),[leadsAll,status,query]);
@@ -117,11 +143,14 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
 
       {tab==='properties'&&<section className='panel'><div className='panel-head'><h2>Properties</h2><span className='pill'>{properties.length} listed</span></div>
         {properties.length===0?empty('No properties yet. Add your first listing below.')
-        :properties.map((p:any)=><article className='item' key={p.id}><div className='who'><b>{p.title}</b> <span className={`pill ${p.status==='published'?'':'pill-grey'}`}>{p.status}</span>
-          <div className='meta'>{p.area} · €{p.rent}/month · {p.bedrooms} bed · {p.listing_type}</div></div>
-          <div className='actions'><button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','properties',{status:p.status==='published'?'archived':'published'},p.id)}>{p.status==='published'?'Archive':'Publish'}</button>
-          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','properties',undefined,p.id)}>Delete</button></div></article>)}
-        <h3 style={{marginTop:26}}>Add property</h3><p className='meta-note'>Title and area are required. Grey text is an example — type your own details.</p><div className='form-grid'>
+        :properties.map((p:any)=>{const photos=(data.property_images||[]).filter((i:any)=>i.property_id===p.id); return <article className='item' key={p.id}><div className='who'><b>{p.title}</b> <span className={`pill ${p.status==='published'?'':'pill-grey'}`}>{p.status}</span>
+          <div className='meta'>{p.area} · €{p.rent}/month · {p.bedrooms} bed · {p.listing_type} · {photos.length} photo{photos.length===1?'':'s'}</div>
+          {photos.length>0&&<div className='photo-row'>{photos.map((img:any)=><figure key={img.id} className='photo-thumb'><img src={photoUrl(img.storage_path)} alt={img.alt_text||p.title} loading='lazy'/><button type='button' aria-label='Remove photo' onClick={()=>deletePhoto(img)}>×</button></figure>)}</div>}
+          </div>
+          <div className='actions'><label className='btn btn-ghost btn-sm photo-add'>{uploading===p.id?'Uploading…':'Add photos'}<input type='file' accept='image/jpeg,image/png,image/webp,image/avif' multiple hidden disabled={uploading===p.id} onChange={e=>{uploadPhotos(p,e.target.files); e.target.value='';}}/></label>
+          <button className='btn btn-ghost btn-sm' onClick={()=>api('PATCH','properties',{status:p.status==='published'?'archived':'published'},p.id)}>{p.status==='published'?'Archive':'Publish'}</button>
+          <button className='btn btn-ghost btn-sm' onClick={()=>api('DELETE','properties',undefined,p.id)}>Delete</button></div></article>;})}
+        <h3 style={{marginTop:26}}>Add property</h3><p className='meta-note'>Title and area are required. Grey text is an example — type your own details. After adding a property, use “Add photos” on it (JPG/PNG/WebP/AVIF, max 5 MB each, up to 10 at a time).</p><div className='form-grid'>
           <label>Title *<input required placeholder='e.g. 2-bed near the marina' value={form.title||''} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Area *<input required placeholder='e.g. Limassol / Lefke' value={form.parea||''} onChange={e=>setForm({...form,parea:e.target.value})}/></label>
           <label>Rent €/month<input placeholder='e.g. 650' type='number' min='0' value={form.rent??''} onChange={e=>setForm({...form,rent:e.target.value===''?undefined:Number(e.target.value)})}/></label>

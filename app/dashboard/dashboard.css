@@ -102,3 +102,9 @@
   .shell .bar-row{grid-template-columns:1fr 40px;gap:6px}.shell .bar-row .bar{grid-column:1/-1;order:3}
 }
 @media(prefers-reduced-motion:reduce){.shell *{transition:none!important;animation:none!important}}
+
+.shell .photo-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.shell .photo-thumb{position:relative;margin:0;width:132px;height:96px;border-radius:12px;overflow:hidden;border:1px solid var(--line2);background:#f3f4f6}
+.shell .photo-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.shell .photo-thumb button{position:absolute;top:6px;right:6px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(15,27,45,.82);color:#fff;font-size:16px;line-height:1;cursor:pointer}
+.shell .photo-add{cursor:pointer}

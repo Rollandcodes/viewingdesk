@@ -13,7 +13,7 @@ async function ctx(req:Request,resource:string){
 export async function PATCH(req:Request,{params}:{params:Promise<{resource:string,id:string}>}){
   const {resource,id}=await params; const c:any=await ctx(req,resource); if(c.error) return c.error;
   const body:any=stripProtected(await req.json().catch(()=>({}))); delete body.agency_id; // tenant cannot be moved
-  const errors=validateRecord(resource,{agency_id:'x',title:'x',area:'x',name:'x',phone:'+3570000000',lead_id:'x',time_utc:new Date().toISOString(),due_utc:new Date().toISOString(),conversation_id:'x',body:'x',user_id:'x',role:'agent',plan:'starter',...body});
+  const errors=validateRecord(resource,{agency_id:'x',title:'x',area:'x',name:'x',phone:'+3570000000',lead_id:'x',time_utc:new Date().toISOString(),due_utc:new Date().toISOString(),conversation_id:'x',body:'x',user_id:'x',role:'agent',plan:'starter',property_id:'x',storage_path:'x',...body});
   if(Object.keys(errors).length) return NextResponse.json({errors},{status:400});
   const {data,error}=await c.db.from(c.cfg.table).update(body).eq(resource==='members'?'user_id':'id',id).select().single();
   if(error) return NextResponse.json({error:error.message},{status:error.code==='23505'?409:400});
