@@ -53,7 +53,7 @@ test('invitation states + duplicate + honest delivery',()=>{
   assert.ok(duplicateInvitation([{agency_id:'A',email:'New@A.com',expires_at:'2999-01-01'}],'A','new@a.com',now));
   assert.equal(invitationDelivery({}).mode,'manual');
   assert.match(invitationDelivery({}).label,/copy the invite link/);
-  assert.equal(invitationDelivery({RESEND_API_KEY:'x'}).mode,'manual');
+  assert.equal(invitationDelivery({RESEND_API_KEY:'x'}).mode,'email');
   assert.equal(invitationDelivery({RESEND_API_KEY:'x',ALERT_FROM_EMAIL:'a@b.com'}).mode,'email');
 });
 

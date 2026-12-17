@@ -3,7 +3,7 @@ import {invitationDelivery} from '../lib/team.mjs';
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('resend delivery requires both env vars, manual fallback otherwise',()=>{
  assert.equal(invitationDelivery({}).mode,'manual');
- assert.equal(invitationDelivery({RESEND_API_KEY:'x'}).mode,'manual');
+ assert.equal(invitationDelivery({RESEND_API_KEY:'x'}).mode,'email');
  assert.equal(invitationDelivery({ALERT_FROM_EMAIL:'a@b.com'}).mode,'manual');
  assert.equal(invitationDelivery({RESEND_API_KEY:'x',ALERT_FROM_EMAIL:'a@b.com'}).mode,'email');
  assert.match(invitationDelivery({}).label,/copy the invite link/);

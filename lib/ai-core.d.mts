@@ -4,3 +4,7 @@ export function creditsForTokens(a?:number,b?:number):number; export function es
 export function reserveEstimate(a:number,b:number):number; export function parseStructured(t:string):any;
 export function createAnthropicProvider(o:{apiKey?:string,model?:string,fetchImpl?:any,timeoutMs?:number}):any;
 export function summariseUsage(events?:any[],account?:any):any;
+
+export function createOpenAiProvider(o:any):any;
+export function createAiProvider(cfg:any,env?:any):any;
+export function resendConfig(env?:any):any;
