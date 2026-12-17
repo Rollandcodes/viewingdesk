@@ -3,7 +3,7 @@ import {userClient} from '@/lib/supabase';
 // @ts-ignore pure JS
 import {detectMarketOpportunities} from '@/lib/market-opportunities.mjs';
 // @ts-ignore pure JS
-import {mergeDetection,planTask,validateAction,isManagerRole} from '@/lib/opportunity-lifecycle.mjs';
+import {mergeDetection,validateAction,isManagerRole} from '@/lib/opportunity-lifecycle.mjs';
 
 // Stage 4.7B lifecycle API. On-load detection + manual refresh (owner/manager
 // writes, idempotent upsert preserving human status/assignment). Agents read
@@ -97,16 +97,32 @@ export async function POST(req:Request){
     return e?NextResponse.json({error:e.message},{status:400}):NextResponse.json({opportunity:data});
   }
   if(b.action==='create_task'){
-    const plan:any=(planTask as any)(opp,{assignee:b.assignedTo?String(b.assignedTo):undefined});
-    if(plan.existing)return NextResponse.json({opportunity:opp,followUpId:plan.followUpId,existing:true});
-    const {data:task,error:e}=await c.db.from('follow_ups').insert(plan.payload).select('*').single();
-    if(e)return NextResponse.json({error:e.message},{status:400});
-    const {data,error:e2}=await c.db.from('market_opportunities')
-      .update({follow_up_id:task.id,assigned_to:plan.payload.assigned_agent_id,
-        status:opp.status==='detected'||opp.status==='under_review'?'action_planned':opp.status})
-      .eq('id',opp.id).select('*').single();
-    return e2?NextResponse.json({error:e2.message,followUpId:task.id},{status:400})
-      :NextResponse.json({opportunity:data,followUpId:task.id});
+    // Defense in depth: same-agency assignee + lead checked here AND inside
+    // the atomic RPC / guard trigger. Task creation itself is one locked
+    // transaction (create_opportunity_task) — no check-then-insert race,
+    // no orphan follow_up on failure, concurrent calls return existing.
+    const assignee=b.assignedTo?String(b.assignedTo):(opp.assigned_to||null);
+    if(assignee){
+      const {data:m}=await c.db.from('members').select('user_id,status')
+        .eq('agency_id',c.agencyId).eq('user_id',assignee).maybeSingle();
+      if(!m||m.status==='suspended')
+        return NextResponse.json({error:'Assignee is not an active agency member'},{status:400});
+    }
+    const leadId=(opp.lead_ids||[])[0]||null;
+    if(leadId){
+      const {data:lead}=await c.db.from('leads').select('id')
+        .eq('id',leadId).eq('agency_id',c.agencyId).maybeSingle();
+      if(!lead)return NextResponse.json({error:'Linked lead does not belong to this agency'},{status:400});
+    }
+    const {data:result,error:e}=await c.db.rpc('create_opportunity_task',{
+      p_opportunity_id:opp.id,p_agency_id:c.agencyId,p_assignee:assignee});
+    if(e)return pending(e)||/create_opportunity_task/.test(e.message||'')
+      ?NextResponse.json({error:'Migration 016 not applied yet',migrationPending:true},{status:503})
+      :NextResponse.json({error:e.message},{status:400});
+    const {data}=await c.db.from('market_opportunities').select('*')
+      .eq('id',opp.id).eq('agency_id',c.agencyId).maybeSingle();
+    return NextResponse.json({opportunity:data||opp,
+      followUpId:result?.follow_up_id,existing:Boolean(result?.existing)});
   }
   return NextResponse.json({error:'Unknown action'},{status:400});
 }

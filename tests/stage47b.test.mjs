@@ -55,3 +55,19 @@ test('API: refresh detection, migration-pending honesty, no auto-send',()=>{
     assert.ok(src.includes(s),s);
   assert.ok(!/wa\.me|sendMessage|resend/i.test(src));
 });
+test('P1 hardening: atomic task RPC, agent whitelist, same-agency refs, identity',()=>{
+  const sql=fs.readFileSync(new URL('../supabase/migrations/016_market_opportunities.sql',import.meta.url),'utf8');
+  for(const s of['create_opportunity_task','for update','market_opps_follow_up_unique_idx',
+    'Agents may only change opportunity status','Opportunity identity is immutable',
+    'assigned_to is not an active member','follow_up_id does not belong',
+    'lead_ids contains a lead outside','property_ids contains a property outside',
+    "new.status<>'resolved' then new.resolved_at=null",
+    "new.status<>'dismissed' then new.dismissed_at=null",
+    'before insert or update','revoke all on function create_opportunity_task'])
+    assert.ok(sql.includes(s),s);
+  const src=fs.readFileSync(new URL('../app/api/market-opportunities/route.ts',import.meta.url),'utf8');
+  assert.ok(src.includes("rpc('create_opportunity_task'"));
+  assert.ok(src.includes('Assignee is not an active agency member'));
+  assert.ok(src.includes('Linked lead does not belong to this agency'));
+  assert.ok(!src.includes("from('follow_ups').insert"),'no non-atomic follow_up insert');
+});

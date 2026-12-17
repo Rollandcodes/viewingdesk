@@ -22,3 +22,19 @@ Branch PR only; not merged/deployed. Founder runs migration 016 before use.
 - UI is Stage C; this stage is API + lifecycle only.
 - Live RLS/isolation (VD-01 style) still needs signed-in founder test after
   migration 016; unit tests cover rules, not Postgres enforcement.
+
+## P1 security hardening (audit 17 Dec 2026)
+1. Duplicate tasks: `create_opportunity_task` RPC locks the opportunity row,
+   returns the existing task if linked, else inserts + links in one
+   transaction; unique partial index on `follow_up_id` as backstop.
+2. `create_task` validates assignee (active same-agency member) and linked
+   lead (same agency) in the API and again inside the RPC.
+3. Agent tampering: guard trigger whitelists agent writes to status only;
+   evidence/title/counts/assignment/references are manager-only at DB level.
+4. References: trigger validates `assigned_to`, `follow_up_id`, every
+   `lead_ids`/`property_ids` entry belongs to the same agency (insert+update).
+5. Identity (`id`, `agency_id`, `dedupe_key`, `first_detected_at`,
+   `created_at`) immutable for all roles; reopening clears
+   `resolved_at`/`dismissed_at`.
+Still not DB-proven: no staging database in this environment — run 016 on
+staging with Agency A/B users and concurrent create_task before production.
