@@ -283,3 +283,9 @@
 .opp-assign select{min-height:44px}
 @media(max-width:640px){.opp-rentra .opp-kpis{grid-template-columns:1fr 1fr}.opp-actions .btn{flex:1 1 auto}}
 @media(max-width:380px){.opp-rentra .opp-kpis{grid-template-columns:1fr}}
+
+/* Mobile consolidation: bottom nav is primary; More drawer shows only the rest */
+@media(max-width:860px){
+  .shell .sidebar.nav-open .side-nav .dup-mobile{display:none}
+  .shell .topbar{flex-wrap:wrap}
+}

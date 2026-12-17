@@ -249,19 +249,19 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const empty=(t:string)=><div className='empty'>{t}</div>;
   return <div className='shell'>
     <aside className={`sidebar${navOpen?' nav-open':''}`}>
-      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Studio</small></span></a><button type='button' className='nav-toggle' aria-expanded={navOpen} aria-controls='dashboard-nav' aria-label={navOpen?'Close navigation menu':'Open navigation menu'} onClick={()=>setNavOpen(!navOpen)}>{navOpen?<X size={22} aria-hidden='true'/>:<Menu size={22} aria-hidden='true'/>}<span>{navOpen?'Close':'Menu'}</span></button>
+      <a className='brand' href='/' aria-label='ViewingDesk home'><svg width='30' height='30' viewBox='0 0 32 32' aria-hidden='true'><rect width='32' height='32' rx='9' fill='#0f1b2d'/><path d='M9 11.5 16 21l7-9.5' fill='none' stroke='#fff' strokeWidth='2.6' strokeLinecap='round' strokeLinejoin='round'/><circle cx='16' cy='21' r='2.4' fill='#f2b233'/></svg><span><b>ViewingDesk</b><small>by NorthStay Studio</small></span></a><button type='button' className='nav-toggle' aria-expanded={navOpen} aria-controls='dashboard-nav' aria-label={navOpen?'Close more navigation':'Open more navigation'} onClick={()=>setNavOpen(!navOpen)}>{navOpen?<X size={22} aria-hidden='true'/>:<Menu size={22} aria-hidden='true'/>}<span>{navOpen?'Close':'More'}</span></button>
       <nav id='dashboard-nav' className='side-nav' aria-label='Dashboard'>
-        {SECTIONS.map(([id,label])=>{const Icon=ICONS[id]; return <button key={id} aria-pressed={tab===id} aria-current={tab===id?'page':undefined} onClick={()=>go(id)}>{Icon&&<Icon size={17} aria-hidden='true'/>}{label}</button>;})}
+        {SECTIONS.map(([id,label])=>{const Icon=ICONS[id]; return <button key={id} className={['overview','leads','ai','properties','viewings','follow-ups'].includes(id)?'dup-mobile':''} aria-pressed={tab===id} aria-current={tab===id?'page':undefined} onClick={()=>go(id)}>{Icon&&<Icon size={17} aria-hidden='true'/>}{label}</button>;})}
       </nav>
       <div className='side-foot'>
         {agency&&<div className='side-user'><b>{agency.name}</b>{role} · {agency.slug}<br/>{session?.user?.email}</div>}
-        <a href='/onboarding'>Create agency</a><a href='/'>Back to site</a>
-        {session?<button className='btn btn-ghost btn-sm' onClick={signOut}>Sign out</button>:<a className='btn btn-sm' href='/login'>Sign in</a>}
+        {session&&!agency&&<a href='/onboarding'>Create agency</a>}<a href='/'>Back to site</a>
+        {session&&<button className='btn btn-ghost btn-sm' onClick={signOut}>Sign out</button>}
       </div>
     </aside>
     <main className='content'>
       <div className='topbar'><div><p className='eyebrow'>Agency dashboard</p><h1>{SECTIONS.find(s=>s[0]===tab)?.[1]}</h1></div>
-      <div className='top-actions'><button className='btn btn-ghost btn-sm bell-btn' aria-label={`Notifications, ${unread} unread`} aria-expanded={notifOpen} onClick={()=>setNotifOpen(!notifOpen)}><Bell size={17} aria-hidden='true'/>{unread>0&&<span className='bell-count'>{unread>99?'99+':unread}</span>}</button><button className='btn btn-ghost btn-sm' onClick={refresh}>Refresh</button><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button><a className='btn btn-sm' href='/onboarding'>Create agency</a></div></div>
+      {session&&<div className='top-actions'><button className='btn btn-ghost btn-sm bell-btn' aria-label={`Notifications, ${unread} unread`} aria-expanded={notifOpen} onClick={()=>setNotifOpen(!notifOpen)}><Bell size={17} aria-hidden='true'/>{unread>0&&<span className='bell-count'>{unread>99?'99+':unread}</span>}</button><button className='btn btn-ghost btn-sm' onClick={refresh}>Refresh</button><button className='btn btn-ghost btn-sm' onClick={()=>go('leads')}>Add a lead</button>{!agency&&<a className='btn btn-sm' href='/onboarding'>Create agency</a>}</div>}</div>
       {loading&&<p className='alert' role='status'>Loading your workspace…</p>}
       {!loading&&!supabaseConfigured&&<div className='banner'><div><b>Supabase is not configured</b><p>Set the public Supabase URL and publishable key to enable real agency data.</p></div></div>}
       {!loading&&supabaseConfigured&&!session&&<div className='banner'><div><b>Sign in to see your real leads</b><p>No sample data is shown. Your agency data is protected by row-level security.</p></div><a className='btn' href='/login'>Sign in</a></div>}
@@ -286,17 +286,17 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
         </section>
         <section className='panel ai-briefing' aria-label='AI briefing'><div className='panel-head'><h2>✨ AI briefing</h2><span className='pill pill-hot'>{actions.filter((a:any)=>!briefingDone.includes(a.kind+a.label)).length} to action</span></div>
           <p className='meta-note'>Rule-based counts from your real records — every item links to the record. AI drafts elsewhere need your approval and are never auto-sent.</p>
-          {actions.length===0?empty('Nothing needs action right now. New enquiries, overdue follow-ups and viewing requests will appear here.')
+          {actions.length===0?<p className='meta-note'>Nothing needs action right now.</p>
           :actions.filter((a:any)=>!briefingDone.includes(a.kind+a.label)).slice(0,6).map((a:any,i:number)=><div className='item' key={i}><div className='who'><b>{a.kind}</b><div className='meta'>{a.label}</div></div>
             <div className='actions'><button className='btn btn-sm' onClick={()=>go(a.tab)}>Open</button>
             <button className='btn btn-ghost btn-sm' onClick={()=>setBriefingDone([...briefingDone,a.kind+a.label])}>Dismiss</button></div></div>)}
         </section>
         <section className='panel market-intel' aria-label='Market Intelligence'>
           <div className='panel-head'><div><h2>Market Intelligence</h2><p className='meta-note'>{marketLabel(agency?.market)} only — your agency operating market. Counts from real enquiries; percentages hide below 5 records.</p></div>
-          <div className='mi-filters' role='group' aria-label='Market Intelligence period'>
+          {mi.total>0&&<div className='mi-filters' role='group' aria-label='Market Intelligence period'>
             {[['7d','7 days'],['30d','30 days'],['90d','90 days'],['12m','12 months'],['all','All time']].map(([v,t])=><button key={v} type='button' aria-pressed={miPreset===v} className={miPreset===v?'active':''} onClick={()=>setMiPreset(v)}>{t}</button>)}
-          </div></div>
-          {mi.total===0?empty('No enquiries in this period yet. Share your enquiry link below and market intelligence will build from real records.')
+          </div>}</div>
+          {mi.total===0?<p className='meta-note'>No enquiries yet — share your enquiry link below and this builds from real records.</p>
           :<div className='mi-grid'>
             <div className='mi-card'><h3>Enquiries by town</h3>
               {mi.townRows.map((r:any)=>barRow(r.label,r.count,r.share,Math.max(1,...mi.townRows.map((x:any)=>x.count)),r.unrecognised?undefined:()=>{setQuery(r.label);go('leads');}))}
@@ -333,23 +333,21 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
             </div>
           </div>}
         </section>
-        <div className='grid-2'>
-          <section className='panel'><div className='panel-head'><h2>Enquiry trend</h2><span className='pill'>{miTrend.leads} in period</span></div>
-            {miTrend.enquiriesByDay.length===0?empty('No enquiries in this period yet.')
-            :<div className='trend-bars'>{miTrend.enquiriesByDay.map(([d,n]:any)=><div className='trend-col' key={d} title={`${d}: ${n}`}><i style={{height:`${Math.max(8,n/Math.max(1,...miTrend.enquiriesByDay.map((x:any)=>x[1]))*100)}%`}}/><span>{String(d).slice(5)}</span><b>{n}</b></div>)}</div>}
-          </section>
-          <section className='panel'><div className='panel-head'><h2>Recent activity</h2></div>
-            {activity.length===0?empty('No activity yet. Enquiries, viewings and follow-ups will appear here.')
-            :activity.slice(0,10).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}</section>
-        </div>
+        {(miTrend.enquiriesByDay.length>0||activity.length>0)&&<div className='grid-2'>
+          {miTrend.enquiriesByDay.length>0&&<section className='panel'><div className='panel-head'><h2>Enquiry trend</h2><span className='pill'>{miTrend.leads} in period</span></div>
+            {<div className='trend-bars'>{miTrend.enquiriesByDay.map(([d,n]:any)=><div className='trend-col' key={d} title={`${d}: ${n}`}><i style={{height:`${Math.max(8,n/Math.max(1,...miTrend.enquiriesByDay.map((x:any)=>x[1]))*100)}%`}}/><span>{String(d).slice(5)}</span><b>{n}</b></div>)}</div>}
+          </section>}
+          {activity.length>0&&<section className='panel'><div className='panel-head'><h2>Recent activity</h2></div>
+            {activity.slice(0,10).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}</section>}
+        </div>}
         {agency&&!checklist.complete&&<details className='panel getting-started'><summary>Getting started · {checklist.done}/{checklist.total} done · {checklist.percent}%</summary>
         <p className='meta-note'>Progress reflects your actual saved records — no sample data. <a href='/onboarding'>Resume guided setup</a></p>
         <ul className='checklist'>{checklist.steps.map((s:any)=><li key={s.id} className={s.done?'done':''}><span className='mark' aria-hidden='true'>{s.done?'✓':'○'}</span><div className='who'><b>{s.label}</b><div className='meta'>{s.done?'Done':s.hint}</div></div>{!s.done&&<button className='btn btn-ghost btn-sm' onClick={()=>go(s.tab)}>Open</button>}</li>)}</ul></details>}
       </div>}
 
-      {tab==='overview'&&<section className='panel' aria-label='Smart follow-up recommendations'><div className='panel-head'><h2>Smart follow-ups</h2><span className='pill pill-hot'>{smartRecs.length}</span></div>
+      {tab==='overview'&&smartRecs.length>0&&<section className='panel' aria-label='Smart follow-up recommendations'><div className='panel-head'><h2>Smart follow-ups</h2><span className='pill pill-hot'>{smartRecs.length}</span></div>
         <p className='meta-note'>Rule-based recommendations from your real CRM records — works without AI credits. AI drafts are editable and never auto-sent.</p>
-        {smartRecs.length===0?empty('No follow-up recommendations right now.'):smartRecs.slice(0,8).map((r:any)=><div className='item' key={r.leadId}><div className='who'><b>{r.leadName}</b> <span className={`pill ${r.priority==='urgent'?'pill-hot':r.priority==='high'?'':'pill-grey'}`}>{r.priority}</span><div className='meta'>{r.reason} · Next: {r.nextAction} · Suggested {new Date(r.recommendedAt).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go('follow-ups')}>Open follow-ups</button></div>)}
+        {smartRecs.slice(0,8).map((r:any)=><div className='item' key={r.leadId}><div className='who'><b>{r.leadName}</b> <span className={`pill ${r.priority==='urgent'?'pill-hot':r.priority==='high'?'':'pill-grey'}`}>{r.priority}</span><div className='meta'>{r.reason} · Next: {r.nextAction} · Suggested {new Date(r.recommendedAt).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go('follow-ups')}>Open follow-ups</button></div>)}
       </section>}
       {agency&&enquiryUrl&&<section className='panel'><div className='panel-head'><h2>Your public enquiry link</h2><span className='pill pill-hot'>Share this</span></div>
         <div style={{display:'flex',gap:18,flexWrap:'wrap',alignItems:'center'}}>

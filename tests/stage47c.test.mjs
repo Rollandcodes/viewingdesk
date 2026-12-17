@@ -77,3 +77,14 @@ test('UI/API wiring: states, credits, isolation, no auto-send/map',()=>{
   assert.ok(ai.includes('provider_key_missing'));
   assert.ok(!/demand map|heatmap/i.test(dash.slice(dash.indexOf('opp-rentra'),dash.indexOf('insights-rentra'))));
 });
+test('mobile consolidation: no duplicate nav/actions/empty cards',()=>{
+  const dash=fs.readFileSync('app/dashboard/Dashboard.tsx','utf8');
+  const css=fs.readFileSync('app/dashboard/dashboard.css','utf8');
+  assert.ok(dash.includes("'dup-mobile'")&&css.includes('.dup-mobile{display:none}'));
+  assert.ok(dash.includes("{navOpen?'Close':'More'}"));
+  assert.ok(dash.includes("{session&&<div className='top-actions'>")); // signed-out: banner CTA only
+  assert.ok(dash.includes("{session&&!agency&&<a href='/onboarding'>Create agency</a>}"));
+  assert.ok(!dash.includes("empty('No enquiries in this period yet.')"));
+  assert.ok(dash.includes("smartRecs.length>0&&<section className='panel' aria-label='Smart follow-up"));
+  assert.ok(dash.includes('Nothing needs action right now.</p>'));
+});
