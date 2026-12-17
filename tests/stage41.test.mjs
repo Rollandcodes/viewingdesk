@@ -18,3 +18,9 @@ test('migration atomic idempotent RLS, no direct writes',()=>{const sql=fs.readF
 test('draft route verifies membership, never auto-sends, no client secret',()=>{const route=fs.readFileSync('app/api/draft/route.ts','utf8');
   assert.ok(route.includes("from('members')"));assert.ok(!route.includes('ANTHROPIC_API_KEY'));
   const ai=fs.readFileSync('lib/ai.ts','utf8');assert.ok(ai.includes('requiresApproval:true'));assert.ok(ai.includes('reserve_ai_credits'));});
+test('AI feature names: migration015 widens check, legacy fallback, widget+status',()=>{
+ const m=fs.readFileSync('supabase/migrations/015_ai_feature_names.sql','utf8');
+ for(const f of ['lead_assistant','smart_followup','communication_assistant','agency_insights','ai_widget']) assert.ok(m.includes(f),f);
+ const ai=fs.readFileSync('lib/ai.ts','utf8');assert.ok(ai.includes('LEGACY_FEATURE'));assert.ok(ai.includes('generateWidgetDraft'));
+ const dash=fs.readFileSync('app/dashboard/Dashboard.tsx','utf8');assert.ok(dash.includes('ai-widget-fab'));
+ assert.ok(fs.existsSync('app/api/ai/status/route.ts'));assert.ok(fs.existsSync('app/api/ai/widget/route.ts'));});
