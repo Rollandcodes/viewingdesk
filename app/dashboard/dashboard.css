@@ -269,3 +269,23 @@
 .insights-rentra .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 .insights-rentra h3{margin:20px 0 10px}
 @media(max-width:640px){.funnel-row{grid-template-columns:1fr auto}.funnel-row .mi-track{grid-column:1/-1;order:3}.line-chart{height:130px}}
+
+/* Stage 4.7C Market Opportunities (RENTRA) */
+.opp-rentra .opp-kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.opp-briefing{background:#F7F6F1;border:1px solid #e7dfc8;border-left:4px solid #D6B45D;border-radius:14px;padding:14px 16px;margin:4px 0 14px}
+.opp-briefing p{margin:6px 0 0}
+.opp-filters{align-items:end}
+.opp-card{align-items:flex-start}
+.opp-card .pill{margin:2px 2px 2px 0}
+.opp-actions{flex-wrap:wrap;justify-content:flex-start;margin-top:10px;gap:8px}
+.opp-actions .btn{min-height:44px}
+.opp-assign{display:grid;gap:4px;font-size:12px;font-weight:800;color:var(--mute)}
+.opp-assign select{min-height:44px}
+@media(max-width:640px){.opp-rentra .opp-kpis{grid-template-columns:1fr 1fr}.opp-actions .btn{flex:1 1 auto}}
+@media(max-width:380px){.opp-rentra .opp-kpis{grid-template-columns:1fr}}
+
+/* Mobile consolidation: bottom nav is primary; More drawer shows only the rest */
+@media(max-width:860px){
+  .shell .sidebar.nav-open .side-nav .dup-mobile{display:none}
+  .shell .topbar{flex-wrap:wrap}
+}
