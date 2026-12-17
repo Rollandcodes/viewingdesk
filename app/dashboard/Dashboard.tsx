@@ -27,6 +27,8 @@ import {matchForLead,searchProperties} from '@/lib/property-matching.mjs';
 import {buildTimeline,COMM_KINDS,COMM_TONES} from '@/lib/communication.mjs';
 // @ts-ignore
 import {marketIntelligence,sparkline} from '@/lib/market-intelligence.mjs';
+// @ts-ignore
+import {CATEGORY_LABELS,STATUS_LABELS,categoryLabel,statusLabel,filterOpportunities,briefingStats,allowedTransitions} from '@/lib/opportunity-ui.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['ai','AI'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,ai:Sparkles,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
@@ -37,7 +39,8 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [aiUsage,setAiUsage]=useState<any>(null); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [miPreset,setMiPreset]=useState('30d'); const [budgetTab,setBudgetTab]=useState('rent'); const [briefingDone,setBriefingDone]=useState<string[]>([]); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [widgetOpen,setWidgetOpen]=useState(false); const [widgetPrompt,setWidgetPrompt]=useState(''); const [widgetOut,setWidgetOut]=useState<any>(null); const [widgetBusy,setWidgetBusy]=useState(false); const [commLead,setCommLead]=useState(''); const [commKind,setCommKind]=useState('initial_response'); const [commTone,setCommTone]=useState('professional'); const [commLang,setCommLang]=useState(''); const [commText,setCommText]=useState(''); const [commAi,setCommAi]=useState<any>(null); const [commFilters,setCommFilters]=useState<any>({}); const [insights,setInsights]=useState<any>(null); const [insightPeriod,setInsightPeriod]=useState('weekly'); const [insightKind,setInsightKind]=useState('weekly'); const [insightAi,setInsightAi]=useState<any>(null); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [miPreset,setMiPreset]=useState('30d'); const [budgetTab,setBudgetTab]=useState('rent'); const [briefingDone,setBriefingDone]=useState<string[]>([]); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [widgetOpen,setWidgetOpen]=useState(false); const [widgetPrompt,setWidgetPrompt]=useState(''); const [widgetOut,setWidgetOut]=useState<any>(null); const [widgetBusy,setWidgetBusy]=useState(false); const [commLead,setCommLead]=useState(''); const [commKind,setCommKind]=useState('initial_response'); const [commTone,setCommTone]=useState('professional'); const [commLang,setCommLang]=useState(''); const [commText,setCommText]=useState(''); const [commAi,setCommAi]=useState<any>(null); const [commFilters,setCommFilters]=useState<any>({}); const [opps,setOpps]=useState<any>(null); const [oppError,setOppError]=useState(''); const [oppFilters,setOppFilters]=useState<any>({status:'open'}); const [oppBusy,setOppBusy]=useState(''); const [briefing,setBriefing]=useState<any>(null);
+  const [insights,setInsights]=useState<any>(null); const [insightPeriod,setInsightPeriod]=useState('weekly'); const [insightKind,setInsightKind]=useState('weekly'); const [insightAi,setInsightAi]=useState<any>(null); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -189,6 +192,31 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     const res=await fetch('/api/ai/insights',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({agencyId,kind:insightKind,period:insightPeriod,idempotencyKey:crypto.randomUUID()})});
     const j=await res.json().catch(()=>({}));setAiBusy('');
     if(!res.ok){setMsg(j.error||'Insights summary unavailable.');return;} setInsightAi(j); if(j.insights)setInsights((p:any)=>({...p,insights:j.insights}));}
+  const loadOpps=useCallback(async(refresh=false)=>{
+    if(!session||!agencyId)return; setOppBusy(refresh?'refresh':'load');
+    const res=await fetch(`/api/market-opportunities?agencyId=${agencyId}${refresh?'&refresh=1':''}`,{cache:'no-store',headers:{Authorization:`Bearer ${session.access_token}`}});
+    const j=await res.json().catch(()=>({})); setOppBusy('');
+    if(!res.ok){setOppError(j.migrationPending?'Market Opportunities storage is not ready yet (migration 016).':(j.error||'Could not load market opportunities.'));setOpps([]);return;}
+    setOppError(''); setOpps(j.opportunities||[]);
+    if(refresh)setMsg(`Detection refreshed — ${j.detected||0} opportunities re-checked. Human status and assignments were preserved.`);
+  },[session,agencyId]);
+  useEffect(()=>{ if(tab==='ai') loadOpps(true); },[tab,agencyId]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function oppAction(opp:any,action:string,extra:any={}){
+    if(!session||!agencyId)return; setOppBusy(opp.id+action);
+    const res=await fetch('/api/market-opportunities',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},
+      body:JSON.stringify({agencyId,id:opp.id,action,...extra})});
+    const j=await res.json().catch(()=>({})); setOppBusy('');
+    if(!res.ok){setMsg(j.error||'Could not update opportunity.');return;}
+    if(j.opportunity)setOpps((prev:any)=>(prev||[]).map((o:any)=>o.id===j.opportunity.id?j.opportunity:o));
+    setMsg(action==='create_task'?(j.existing?'Follow-up task already exists — no duplicate created.':'Follow-up task created and assigned. Nothing was sent to the customer.')
+      :action==='assign'?'Opportunity assignment saved.':'Opportunity status updated.');
+    if(action==='create_task') refresh();
+  }
+  async function runBriefing(){if(!session||!agencyId)return;setAiBusy('briefing');
+    const res=await fetch('/api/ai/market-opportunities',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},
+      body:JSON.stringify({agencyId,idempotencyKey:crypto.randomUUID()})});
+    const j=await res.json().catch(()=>({}));setAiBusy('');
+    if(!res.ok){setMsg(j.error||'AI briefing unavailable.');return;} setBriefing(j);}
   useEffect(()=>{ if(agency&&agencyId) setSettings((prev:any)=>prev&&prev._agencyId===agencyId?prev:{...agencySettingsFrom(agency),_agencyId:agencyId}); },[agencyId]); // eslint-disable-line react-hooks/exhaustive-deps
   const settingsDirty=!!(settings&&agency&&JSON.stringify({...settings,_agencyId:undefined})!==JSON.stringify(agencySettingsFrom(agency)));
   useEffect(()=>{ if(!settingsDirty) return; const h=(e:BeforeUnloadEvent)=>{e.preventDefault();}; window.addEventListener('beforeunload',h); return ()=>window.removeEventListener('beforeunload',h); },[settingsDirty]);
@@ -345,6 +373,57 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
           ['Communication Assistant','Timeline, message drafts, conversation summaries and EN/TR/EL translation in the Inbox.','inbox','Open Inbox']].map(([t,d,target,label]:any)=>
           <article className='item' key={t}><div className='who'><b>{t}</b><div className='meta'>{d}</div></div><button className='btn btn-teal btn-sm' onClick={()=>go(target)}>{label}</button></article>)}
         <p className='meta-note'>WhatsApp is manual click-to-chat (wa.me) — you press send. Email delivery is not claimed unless a provider is configured and verified.</p></section>
+                <section className='panel opp-rentra' aria-label='Market Opportunities'><div className='panel-head'><div><h2>Market Opportunities</h2><p className='meta-note'>Deterministic evidence from your real CRM records ({marketLabel(agency?.market)} only). AI explains verified evidence — it never invents metrics. Nothing is auto-sent.</p></div>
+        <div className='actions'><button className='btn btn-ghost btn-sm' disabled={oppBusy==='refresh'||role==='agent'} title={role==='agent'?'Owner/manager refresh detection':''} onClick={()=>loadOpps(true)}>{oppBusy==='refresh'?'Refreshing…':'Refresh detection'}</button>
+        <button className='btn btn-sm' disabled={aiBusy==='briefing'||!opps?.length} onClick={runBriefing}>{aiBusy==='briefing'?'Thinking…':'✨ AI Briefing'}</button></div></div>
+        {oppError?<div className='empty' role='alert'>{oppError}</div>
+        :opps===null?empty('Loading market opportunities…')
+        :(()=>{const stats=briefingStats(opps); const shown=filterOpportunities(opps,oppFilters);
+          const money=(n:number)=>`${stats.budget.currency||agency?.currency||'EUR'} ${n.toLocaleString('en-GB')}`;
+          return <>
+          <div className='kpi-grid opp-kpis'>
+            <div className='kpi kpi-hero'><div className='lbl'>Open opportunities</div><div className='num'>{stats.open}</div><div className='sub'>{stats.urgent} urgent · {stats.high} high priority</div></div>
+            <div className='kpi'><div className='lbl'>Unassigned</div><div className='num'>{stats.unassigned}</div><div className='sub'>Owner/manager assigns</div></div>
+            <div className='kpi'><div className='lbl'>Recorded Budget at Risk</div><div className='num' style={{fontSize:20}}>{stats.budget.rentMonthly?`${money(stats.budget.rentMonthly)}/mo`:stats.budget.buyTotal?money(stats.budget.buyTotal):'—'}</div><div className='sub'>Pipeline proxy only — never revenue{stats.budget.rentMonthly&&stats.budget.buyTotal?` · plus ${money(stats.budget.buyTotal)} buyer budgets`:''}</div></div>
+            <div className='kpi'><div className='lbl'>Limited Evidence</div><div className='num'>{stats.limitedEvidence}</div><div className='sub'>Small sample — treat with care</div></div>
+          </div>
+          {stats.top.length>0&&<div className='opp-briefing'><b>Today&apos;s briefing (deterministic)</b>
+            {stats.top.map((o:any)=><p className='meta' key={o.id}>• <b>{o.title}</b> — {o.evidence_strength}, {o.priority} priority. {o.recommended_action}</p>)}</div>}
+          {briefing&&<div className='ai-panel'><b>AI Briefing</b> <span className='pill pill-grey'>{briefing.source==='ai-generated'?'AI explanation of verified evidence':(briefing.aiStatus||'unavailable').replaceAll('_',' ')}</span>
+            {briefing.message&&<p className='meta'>{briefing.message}</p>}
+            {briefing.briefing&&<><p>{briefing.briefing.summary}</p>
+            {(briefing.briefing.priorities||[]).map((a:string,i:number)=><p className='meta' key={i}>• {a}</p>)}
+            {(briefing.briefing.caveats||[]).map((a:string,i:number)=><p className='meta' key={'c'+i}>Caveat: {a}</p>)}</>}
+            {briefing.usage&&<p className='meta'>AI usage: {briefing.usage.credits} credit(s) · {briefing.provider}/{briefing.model}</p>}</div>}
+          <div className='toolbar opp-filters'>
+            <label>Category<select value={oppFilters.category||''} onChange={e=>setOppFilters((f:any)=>({...f,category:e.target.value}))}><option value=''>All categories</option>{Object.entries(CATEGORY_LABELS).map(([v,t]:any)=><option key={v} value={v}>{t} ({(stats.byCategory as any)[v]||0} open)</option>)}</select></label>
+            <label>Status<select value={oppFilters.status||''} onChange={e=>setOppFilters((f:any)=>({...f,status:e.target.value}))}><option value='open'>Open</option><option value='closed'>Closed</option><option value=''>All statuses</option>{Object.entries(STATUS_LABELS).map(([v,t]:any)=><option key={v} value={v}>{t}</option>)}</select></label>
+            <label>Evidence Strength<select value={oppFilters.evidence||''} onChange={e=>setOppFilters((f:any)=>({...f,evidence:e.target.value}))}><option value=''>All evidence</option>{['Strong Evidence','Moderate Evidence','Limited Evidence'].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+            <label>Priority<select value={oppFilters.priority||''} onChange={e=>setOppFilters((f:any)=>({...f,priority:e.target.value}))}><option value=''>All priorities</option>{['urgent','high','normal'].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+            <label>Search<input value={oppFilters.query||''} placeholder='Town, budget, type…' onChange={e=>setOppFilters((f:any)=>({...f,query:e.target.value}))}/></label>
+          </div>
+          <p className='meta-note'>{shown.length} shown · {role==='agent'?'Only opportunities assigned to you':'Agency-wide (owner/manager)'} · Evidence Strength = evidence quality, not probability.</p>
+          {opps.length===0?empty('No market opportunities detected yet. As enquiries and inventory build up, supply shortages, budget gaps and stalled pipeline will appear here with evidence.')
+          :shown.length===0?empty('No opportunities match these filters.')
+          :shown.map((o:any)=>{const manager=['owner','manager'].includes(role);
+            return <article className='item opp-card' key={o.id}><div className='who'>
+            <b>{o.title}</b> <span className={`pill ${o.priority==='urgent'?'pill-hot':'pill-grey'}`}>{o.priority} · {o.priority_score}</span>
+            <span className='pill'>{categoryLabel(o.category)}</span> <span className='pill pill-grey'>{o.evidence_strength}</span> <span className='pill pill-grey'>{statusLabel(o.status)}</span>
+            {o.evidence?.explicit&&<div className='meta'><b>Explicit:</b> {o.evidence.explicit}</div>}
+            {o.evidence?.inferred&&<div className='meta'><b>Inferred:</b> {o.evidence.inferred}</div>}
+            {o.evidence?.detail&&<div className='meta'>{o.evidence.detail}</div>}
+            {o.evidence?.missing&&<div className='meta'><b>Missing info:</b> {o.evidence.missing}</div>}
+            <div className='meta'><b>Recommended:</b> {o.recommended_action}</div>
+            <div className='meta'>Detected {o.detection_count||1}× · last {o.last_detected_at?new Date(o.last_detected_at).toLocaleDateString('en-GB'):'—'}{(o.lead_ids||[]).length?` · ${(o.lead_ids||[]).length} linked enquiries`:''}{(o.property_ids||[]).length?` · ${(o.property_ids||[]).length} linked properties`:''}{o.follow_up_id?' · follow-up task created':''}</div>
+            <div className='actions opp-actions'>
+              {allowedTransitions(role,session?.user?.id,o).map((to:string)=><button key={to} className='btn btn-ghost btn-sm' disabled={oppBusy===o.id+'transition'} onClick={()=>oppAction(o,'transition',{to})}>{to==='under_review'&&['resolved','dismissed'].includes(o.status)?'Reopen':statusLabel(to)}</button>)}
+              {manager&&<label className='opp-assign'>Assign<select aria-label={`Assign ${o.title}`} value={o.assigned_to||''} onChange={e=>oppAction(o,'assign',{assignedTo:e.target.value||null})}>
+                <option value=''>Unassigned</option>{memberOptions.map((m:any)=><option key={m.user_id} value={m.user_id}>{memberLabel(m,session?.user)}</option>)}</select></label>}
+              {manager&&<button className='btn btn-sm' disabled={oppBusy===o.id+'create_task'} onClick={()=>oppAction(o,'create_task',{})}>{o.follow_up_id?'Task created ✓':'Create follow-up task'}</button>}
+              <button className='btn btn-ghost btn-sm' onClick={()=>go(o.tab||'leads')}>Open records</button>
+            </div></div></article>;})}
+          </>;})()}
+        </section>
         <section className='panel insights-rentra' aria-label='Agency insights'><div className='panel-head'><h2>Agency insights</h2><span className='pill'>Verified metrics · rule-based signals</span></div>
         <div className='toolbar'><label>Period<select value={insightPeriod} onChange={e=>setInsightPeriod(e.target.value)}>{[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([v,t]:any)=><option key={v} value={v}>{t}</option>)}</select></label>
         <label>AI summary<select value={insightKind} onChange={e=>setInsightKind(e.target.value)}>{[['daily','Daily summary'],['weekly','Weekly performance'],['monthly','Monthly performance'],['operational','Operational issues'],['property','Property performance'],['team','Team activity']].map(([v,t]:any)=><option key={v} value={v}>{t}</option>)}</select></label>

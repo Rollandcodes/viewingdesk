@@ -7,7 +7,7 @@ export {aiConfig};
 // names that violate that check constraint, so every reserve failed as generic
 // 'usage accounting not available'. Migration 015 widens the constraint; until it is
 // run, retry once with a legacy-allowed name so AI works immediately after deploy.
-const LEGACY_FEATURE:any={lead_assistant:'suggested_reply',smart_followup:'suggested_reply',property_matching:'structured_extract',communication_assistant:'language_assist',agency_insights:'summarise',ai_widget:'suggested_reply'};
+const LEGACY_FEATURE:any={lead_assistant:'suggested_reply',smart_followup:'suggested_reply',property_matching:'structured_extract',communication_assistant:'language_assist',agency_insights:'summarise',ai_widget:'suggested_reply',market_opportunities:'summarise'};
 export async function reserveCredits(db:any,args:any){
   let r=await db.rpc('reserve_ai_credits',args);
   if(r.error&&LEGACY_FEATURE[args.p_feature]&&/check constraint|violates|feature/i.test(r.error.message||'')){
@@ -203,4 +203,37 @@ export async function generateInsightsSummary({db,agencyId,insights,kind,idempot
   }catch(e:any){await db.rpc('release_ai_reservation',{p_event_id:eventId,p_error_code:e.code||'provider_unavailable'}).catch(()=>{});
     return {...base,source:'unavailable',aiStatus:e.code||'provider_unavailable',summary:null,
       message:'AI summary unavailable right now. No credits were settled; verified metrics remain available.'};}
+}
+
+
+// @ts-ignore pure JS core
+import {buildBriefingPrompt,parseBriefing} from './opportunity-ui.mjs';
+// Stage 4.7C AI Briefing: explains verified stored opportunities only.
+// Deterministic detection/metrics are untouched; failure keeps them visible.
+export async function generateMarketBriefing({db,agencyId,opportunities,idempotencyKey}:any){
+  const cfg=aiConfig(); const prompt=buildBriefingPrompt(opportunities);
+  const base={requiresApproval:false,neverAutoSent:true,metricsSource:'verified-stored-opportunities'};
+  const v=validateAiInput(prompt,cfg);
+  if(!v.ok)return {...base,source:'unavailable',aiStatus:'invalid_input',error:v.error,briefing:null};
+  if(!cfg.configured)return {...base,source:'unavailable',aiStatus:'provider_key_missing',briefing:null,
+    message:'AI provider is not configured yet. Deterministic opportunities and evidence below still work; no AI briefing was fabricated.'};
+  const est=reserveEstimate(prompt.length,600);
+  const {data:reservation,error:reserveError}=await reserveCredits(db,{p_agency_id:agencyId,p_feature:'market_opportunities',
+    p_estimated_credits:est,p_idempotency_key:idempotencyKey||crypto.randomUUID(),p_provider:cfg.provider,p_model:cfg.model});
+  if(reserveError){const exhausted=/insufficient|exhausted/i.test(reserveError.message||'');
+    return {...base,source:'unavailable',aiStatus:exhausted?'credits_exhausted':'ai_unavailable',briefing:null,
+      message:exhausted?'AI credits exhausted. Deterministic opportunities remain available.':'AI credit reservation failed: '+(reserveError.message||'unknown error')};}
+  const eventId=reservation?.id||reservation;
+  try{const provider=createAiProvider(cfg);
+    const out=await provider.generate({system:'You explain verified market opportunities. Never invent statistics, causes, forecasts or revenue. Recorded Budget at Risk is not revenue. Output JSON only.',prompt,maxOutputTokens:600});
+    const briefing=parseBriefing(out.text,opportunities);
+    if(!briefing)throw Object.assign(new Error('AI briefing contained unsupported claims'),{code:'provider_invalid_output'});
+    const credits=creditsForTokens(out.inputTokens,out.outputTokens);
+    await db.rpc('settle_ai_usage',{p_event_id:eventId,p_input_tokens:out.inputTokens,p_output_tokens:out.outputTokens,
+      p_credits_consumed:credits,p_estimated_cost_usd:estimateCostUsd(out.inputTokens,out.outputTokens,cfg)});
+    return {...base,source:'ai-generated',aiStatus:'live',provider:out.provider,model:out.model,briefing,
+      usage:{inputTokens:out.inputTokens,outputTokens:out.outputTokens,credits}};
+  }catch(e:any){await db.rpc('release_ai_reservation',{p_event_id:eventId,p_error_code:e.code||'provider_unavailable'}).catch(()=>{});
+    return {...base,source:'unavailable',aiStatus:e.code||'provider_unavailable',briefing:null,
+      message:'AI briefing unavailable right now. No credits were settled; deterministic opportunities remain available.'};}
 }
