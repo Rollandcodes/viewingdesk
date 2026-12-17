@@ -260,3 +260,12 @@
 .mi-row,.paired{grid-template-columns:1fr auto}.mi-row .mi-track,.paired .paired-bars{grid-column:1/-1;order:3}
 .mi-filters{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.mi-filters button{white-space:nowrap}}
 @media(max-width:380px){.kpi-grid{grid-template-columns:1fr}}
+
+/* RENTRA Analytics + Agency Insights */
+.analytics-rentra .mi-filters{margin:6px 0 4px}
+.line-chart{width:100%;height:170px;background:#fffdf8;border:1px solid var(--line2);border-radius:12px}
+.chart-axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:6px}
+.funnel-row{display:grid;grid-template-columns:minmax(130px,1fr) minmax(80px,1.4fr) auto;gap:10px;align-items:center;min-height:44px;padding:6px 4px}
+.insights-rentra .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.insights-rentra h3{margin:20px 0 10px}
+@media(max-width:640px){.funnel-row{grid-template-columns:1fr auto}.funnel-row .mi-track{grid-column:1/-1;order:3}.line-chart{height:130px}}
