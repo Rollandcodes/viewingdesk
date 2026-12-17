@@ -25,6 +25,8 @@ import {followUpBuckets,dashboardRecommendations,recommendedFollowUp,FOLLOWUP_DR
 import {matchForLead,searchProperties} from '@/lib/property-matching.mjs';
 // @ts-ignore
 import {buildTimeline,COMM_KINDS,COMM_TONES} from '@/lib/communication.mjs';
+// @ts-ignore
+import {marketIntelligence,sparkline} from '@/lib/market-intelligence.mjs';
 
 export const SECTIONS:[string,string][]=[['overview','Overview'],['ai','AI'],['leads','Leads'],['properties','Properties'],['viewings','Viewings'],['inbox','Inbox'],['team','Team'],['analytics','Analytics'],['settings','Settings'],['follow-ups','Follow-ups'],['notifications','Notifications']];
 const ICONS:Record<string,any>={overview:LayoutDashboard,ai:Sparkles,leads:Users,properties:Building2,viewings:CalendarClock,inbox:MessageSquareText,team:UserCog,analytics:LineChart,settings:Settings,'follow-ups':BellRing,notifications:Bell};
@@ -35,7 +37,7 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
   const [agencyId,setAgencyId]=useState(''); const [data,setData]=useState<any>({});
   const [loading,setLoading]=useState(true); const [msg,setMsg]=useState('');
   const [uploading,setUploading]=useState(''); const [aiUsage,setAiUsage]=useState<any>(null); const [settings,setSettings]=useState<any>(null); const [settingsErrors,setSettingsErrors]=useState<any>({}); const [savingSettings,setSavingSettings]=useState(false);
-  const [preset,setPreset]=useState('30d'); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [widgetOpen,setWidgetOpen]=useState(false); const [widgetPrompt,setWidgetPrompt]=useState(''); const [widgetOut,setWidgetOut]=useState<any>(null); const [widgetBusy,setWidgetBusy]=useState(false); const [commLead,setCommLead]=useState(''); const [commKind,setCommKind]=useState('initial_response'); const [commTone,setCommTone]=useState('professional'); const [commLang,setCommLang]=useState(''); const [commText,setCommText]=useState(''); const [commAi,setCommAi]=useState<any>(null); const [commFilters,setCommFilters]=useState<any>({}); const [insights,setInsights]=useState<any>(null); const [insightPeriod,setInsightPeriod]=useState('weekly'); const [insightKind,setInsightKind]=useState('weekly'); const [insightAi,setInsightAi]=useState<any>(null); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
+  const [preset,setPreset]=useState('30d'); const [miPreset,setMiPreset]=useState('30d'); const [budgetTab,setBudgetTab]=useState('rent'); const [briefingDone,setBriefingDone]=useState<string[]>([]); const [custom,setCustom]=useState<any>({}); const [status,setStatus]=useState(''); const [query,setQuery]=useState(''); const [teamQuery,setTeamQuery]=useState(''); const [teamRole,setTeamRole]=useState(''); const [selectedMember,setSelectedMember]=useState(''); const [inviteBusy,setInviteBusy]=useState(false); const [aiLead,setAiLead]=useState<any>(null); const [aiBusy,setAiBusy]=useState(''); const [aiKind,setAiKind]=useState('initial_ack'); const [aiDraft,setAiDraft]=useState(''); const [notifs,setNotifs]=useState<any>(null); const [notifOpen,setNotifOpen]=useState(false); const [notifCat,setNotifCat]=useState(''); const [matchLead,setMatchLead]=useState<any>(null); const [matchAi,setMatchAi]=useState<any>(null); const [propFilters,setPropFilters]=useState<any>({}); const [fuFilter,setFuFilter]=useState('all'); const [fuKind,setFuKind]=useState('initial_followup'); const [fuAi,setFuAi]=useState<any>(null); const [fuDraft,setFuDraft]=useState(''); const [navOpen,setNavOpen]=useState(false); const [widgetOpen,setWidgetOpen]=useState(false); const [widgetPrompt,setWidgetPrompt]=useState(''); const [widgetOut,setWidgetOut]=useState<any>(null); const [widgetBusy,setWidgetBusy]=useState(false); const [commLead,setCommLead]=useState(''); const [commKind,setCommKind]=useState('initial_response'); const [commTone,setCommTone]=useState('professional'); const [commLang,setCommLang]=useState(''); const [commText,setCommText]=useState(''); const [commAi,setCommAi]=useState<any>(null); const [commFilters,setCommFilters]=useState<any>({}); const [insights,setInsights]=useState<any>(null); const [insightPeriod,setInsightPeriod]=useState('weekly'); const [insightKind,setInsightKind]=useState('weekly'); const [insightAi,setInsightAi]=useState<any>(null); const [form,setForm]=useState<any>(()=>({fdue:defaultLocalTime(new Date(),9),vtime:defaultLocalTime(new Date(),11)}));
   const memberships=me?.memberships||[];
   const agency=memberships.find((m:any)=>m.agency_id===agencyId)?.agencies||memberships[0]?.agencies;
   const role=memberships.find((m:any)=>m.agency_id===agencyId)?.role;
@@ -165,6 +167,17 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
     .sort((a:any,b:any)=>String(b.at).localeCompare(String(a.at))).slice(0,30);
   const checklist=onboardingChecklist({agency,data,role});
   const cards=roleCards(role,session?.user?.id,scoped,new Date(),tz);
+  const miRange=dateRange(miPreset==='12m'?'custom':miPreset,new Date(),miPreset==='12m'?{from:new Date(Date.now()-365*864e5).toISOString().slice(0,10)}:{});
+  const mi:any=marketIntelligence({leads:(scoped as any).leads||[],properties:(scoped as any).properties||[],market:agency?.market,currency:agency?.currency||'EUR',range:miRange as any});
+  const miTrend=computeAnalytics(scoped,miRange as any);
+  const enquirySpark=sparkline((scoped as any).leads||[],miRange as any);
+  const sparkSvg=(vals:number[])=>{const max=Math.max(1,...vals); const pts=vals.map((v:number,i:number)=>`${(i/(Math.max(1,vals.length-1)))*96+2},${30-(v/max)*26}`).join(' ');
+    return <svg className='spark' viewBox='0 0 100 34' preserveAspectRatio='none' aria-hidden='true'><polyline points={pts} fill='none' stroke='#D6B45D' strokeWidth='2.5' strokeLinejoin='round'/></svg>;};
+  const barRow=(label:string,count:number,shareVal:any,max:number,onClick?:()=>void)=>(
+    <button type='button' key={label} className='mi-row' onClick={onClick} disabled={!onClick} aria-label={`${label}: ${count} enquiries${shareVal!==null&&shareVal!==undefined?`, ${shareVal}%`:''}`}>
+      <span className='mi-label'>{label}</span>
+      <span className='mi-track'><i style={{width:`${max?Math.max(3,count/max*100):0}%`}}/></span>
+      <span className='mi-count'>{count}{shareVal!==null&&shareVal!==undefined?` · ${shareVal}%`:''}</span></button>);
   const statCards=[
     [stats.totalEnquiries,'Total enquiries','All leads captured',''],[stats.newEnquiries,'New','Waiting for first reply','pink'],
     [stats.qualified,'Qualified','Score 50 or above',''],[stats.highPriority,'High priority','Score 80+ — reply first','sun'],
@@ -235,20 +248,76 @@ export default function Dashboard({initial='overview'}:{initial?:string}){
       <div className='actions'><button className='btn btn-ghost btn-sm' onClick={async()=>{await notifAction('read',n.id);setNotifOpen(false);go(n.link_tab||'overview');}}>Open</button>{!n.read_at&&<button className='btn btn-ghost btn-sm' onClick={()=>notifAction('read',n.id)}>Mark read</button>}<button className='btn btn-ghost btn-sm' aria-label='Archive notification' onClick={()=>notifAction('archive',n.id)}><Archive size={15}/></button></div></article>)}
       <p className='meta-note'>{notifs?.delivery?.label||'In-app notifications only.'} Updates refresh automatically every 30 seconds.</p></section>}
 
-      {tab==='overview'&&<>
-        <p className='meta-note'>Signed in as {role||'member'} · times in {tz} · real agency records only.</p>
-        {agency&&!checklist.complete&&<section className='panel' aria-label='Onboarding checklist'><div className='panel-head'><h2>Getting started</h2><span className='pill pill-hot'>{checklist.done}/{checklist.total} done · {checklist.percent}%</span></div>
-        <p className='meta-note'>Progress reflects your actual saved records — no sample data. <a href='/onboarding'>Resume guided setup</a></p>
-        <ul className='checklist'>{checklist.steps.map((s:any)=><li key={s.id} className={s.done?'done':''}><span className='mark' aria-hidden='true'>{s.done?'✓':'○'}</span><div className='who'><b>{s.label}</b><div className='meta'>{s.done?'Done':s.hint}</div></div>{!s.done&&<button className='btn btn-ghost btn-sm' onClick={()=>go(s.tab)}>Open</button>}</li>)}</ul></section>}
-        <section className='stat-grid' aria-label='Key numbers'>{cards.map(([num,lbl,sub]:any)=><div key={lbl} className='stat'><div className='num'>{num}</div><div className='lbl'>{lbl}</div><div className='sub'>{sub}</div></div>)}</section>
+      {tab==='overview'&&<div className='rentra-overview'>
+        <p className='meta-note'>Welcome{agency?` to ${agency.name}`:''} · {new Date().toLocaleDateString('en-GB',{timeZone:tz,weekday:'long',day:'numeric',month:'long'})} · {marketLabel(agency?.market)} · signed in as {role||'member'} · real agency records only, no sample data.</p>
+        <section className='kpi-grid' aria-label='Key numbers'>
+          {cards.slice(0,5).map(([num,lbl,sub]:any,i:number)=><div key={lbl} className={`kpi${i===0?' kpi-hero':''}`}>
+            <div className='lbl'>{lbl}</div><div className='num'>{num}</div><div className='sub'>{sub}</div>
+            {i===0&&(enquirySpark.some((v:number)=>v>0)?<>{sparkSvg(enquirySpark)}<div className='sub'>Enquiry trend, selected period</div></>:<div className='sub'>Not enough history yet for a trend</div>)}
+          </div>)}
+        </section>
+        <section className='panel ai-briefing' aria-label='AI briefing'><div className='panel-head'><h2>✨ AI briefing</h2><span className='pill pill-hot'>{actions.filter((a:any)=>!briefingDone.includes(a.kind+a.label)).length} to action</span></div>
+          <p className='meta-note'>Rule-based counts from your real records — every item links to the record. AI drafts elsewhere need your approval and are never auto-sent.</p>
+          {actions.length===0?empty('Nothing needs action right now. New enquiries, overdue follow-ups and viewing requests will appear here.')
+          :actions.filter((a:any)=>!briefingDone.includes(a.kind+a.label)).slice(0,6).map((a:any,i:number)=><div className='item' key={i}><div className='who'><b>{a.kind}</b><div className='meta'>{a.label}</div></div>
+            <div className='actions'><button className='btn btn-sm' onClick={()=>go(a.tab)}>Open</button>
+            <button className='btn btn-ghost btn-sm' onClick={()=>setBriefingDone([...briefingDone,a.kind+a.label])}>Dismiss</button></div></div>)}
+        </section>
+        <section className='panel market-intel' aria-label='Market Intelligence'>
+          <div className='panel-head'><div><h2>Market Intelligence</h2><p className='meta-note'>{marketLabel(agency?.market)} only — your agency operating market. Counts from real enquiries; percentages hide below 5 records.</p></div>
+          <div className='mi-filters' role='group' aria-label='Market Intelligence period'>
+            {[['7d','7 days'],['30d','30 days'],['90d','90 days'],['12m','12 months'],['all','All time']].map(([v,t])=><button key={v} type='button' aria-pressed={miPreset===v} className={miPreset===v?'active':''} onClick={()=>setMiPreset(v)}>{t}</button>)}
+          </div></div>
+          {mi.total===0?empty('No enquiries in this period yet. Share your enquiry link below and market intelligence will build from real records.')
+          :<div className='mi-grid'>
+            <div className='mi-card'><h3>Enquiries by town</h3>
+              {mi.townRows.map((r:any)=>barRow(r.label,r.count,r.share,Math.max(1,...mi.townRows.map((x:any)=>x.count)),r.unrecognised?undefined:()=>{setQuery(r.label);go('leads');}))}
+              <p className='meta-note'>Tap a town to see its enquiries in Leads.</p></div>
+            <div className='mi-card'><h3>Rental vs sales demand</h3>
+              <div className='split-bar' aria-hidden='true'>{mi.intentRows.map((r:any,i:number)=><i key={r.key} className={`split-${i}`} style={{flexGrow:Math.max(r.count,0.001)}}/>)}</div>
+              {mi.intentRows.map((r:any)=>barRow(r.label,r.count,r.share,Math.max(1,...mi.intentRows.map((x:any)=>x.count))))}
+              <p className='meta-note'>General / not recorded is shown, never allocated to rent or sales.</p></div>
+            <div className='mi-card'><h3>Customer budget distribution</h3>
+              <div className='mi-filters' role='group' aria-label='Budget type'>
+                {[['rent','Rent / month'],['buy','Sales total']].map(([v,t])=><button key={v} type='button' aria-pressed={budgetTab===v} className={budgetTab===v?'active':''} onClick={()=>setBudgetTab(v)}>{t}</button>)}
+              </div>
+              {mi.budget[budgetTab].total===0?empty(`No ${budgetTab==='rent'?'rental':'sales'} enquiries in this period.`)
+              :<>{mi.budget[budgetTab].bands.map((b:any)=>barRow(b.label,b.count,b.share,Math.max(1,...mi.budget[budgetTab].bands.map((x:any)=>x.count))))}
+              <p className='meta-note'>{mi.budget[budgetTab].notRecorded} enquiries with budget not recorded · {agency?.currency||'EUR'}, no currency conversion invented.</p></>}
+            </div>
+            <div className='mi-card'><h3>Most requested property types</h3>
+              {mi.typeRows.map((r:any)=>barRow(r.label,r.count,r.share,Math.max(1,...mi.typeRows.map((x:any)=>x.count))))}
+              <p className='meta-note'>Derived from the linked property only — not stated preference until a lead property-type field exists. Inventory mix: {mi.inventoryTypes.map((r:any)=>`${r.label} ${r.count}`).join(' · ')||'no properties yet'}.</p></div>
+            <div className='mi-card mi-wide'><h3>Enquiries vs available inventory</h3>
+              {mi.paired.filter((r:any)=>r.enquiries||r.available).length===0?empty('Add properties to compare demand with inventory.')
+              :mi.paired.filter((r:any)=>r.enquiries||r.available).map((r:any)=><div className='paired' key={r.label}>
+                <span className='mi-label'>{r.label}{r.shortage&&<span className='pill pill-hot'> SHORTAGE</span>}{r.lowStock&&<span className='pill'> LOW STOCK</span>}</span>
+                <span className='paired-bars'>
+                  <span className='mi-track demand'><i style={{width:`${Math.max(3,r.enquiries/Math.max(1,...mi.paired.map((x:any)=>Math.max(x.enquiries,x.available)))*100)}%`}}/></span>
+                  <span className='mi-track supply'><i style={{width:`${r.available?Math.max(3,r.available/Math.max(1,...mi.paired.map((x:any)=>Math.max(x.enquiries,x.available)))*100):0}%`}}/></span>
+                </span><span className='mi-count'>{r.enquiries} enquiries · {r.available} available</span></div>)}
+              <p className='meta-note'>Gold = enquiries in period · green = available now. Shortage only when enquiries &gt; 0 and available = 0.</p></div>
+            <div className='mi-card mi-wide'><h3>AI market opportunities</h3>
+              {mi.opportunities.length===0?empty(`Not enough data yet to recommend an opportunity (${mi.total} enquiries in period). No recommendation is invented.`)
+              :mi.opportunities.map((o:any,i:number)=><article className='item' key={i}><div className='who'><b>{o.title}</b> <span className='pill'>{o.confidence} confidence</span>
+                <div className='meta'>Evidence: {o.evidence}. Confidence is evidence strength, not a prediction. Recommended: {o.action}</div></div>
+                <button className='btn btn-ghost btn-sm' onClick={()=>{if(o.town)setQuery(o.town);go(o.tab);}}>Open</button></article>)}
+            </div>
+          </div>}
+        </section>
         <div className='grid-2'>
-          <section className='panel'><div className='panel-head'><h2>Action centre</h2><span className='pill pill-hot'>{actions.length}</span></div>
-            {actions.length===0?empty('Nothing needs action right now. New enquiries, overdue follow-ups and viewing requests will appear here.')
-            :actions.slice(0,12).map((a:any,i:number)=><div className='item' key={i}><div className='who'><b>{a.kind}</b><div className='meta'>{a.label}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(a.tab)}>Open</button></div>)}</section>
+          <section className='panel'><div className='panel-head'><h2>Enquiry trend</h2><span className='pill'>{miTrend.leads} in period</span></div>
+            {miTrend.enquiriesByDay.length===0?empty('No enquiries in this period yet.')
+            :<div className='trend-bars'>{miTrend.enquiriesByDay.map(([d,n]:any)=><div className='trend-col' key={d} title={`${d}: ${n}`}><i style={{height:`${Math.max(8,n/Math.max(1,...miTrend.enquiriesByDay.map((x:any)=>x[1]))*100)}%`}}/><span>{String(d).slice(5)}</span><b>{n}</b></div>)}</div>}
+          </section>
           <section className='panel'><div className='panel-head'><h2>Recent activity</h2></div>
             {activity.length===0?empty('No activity yet. Enquiries, viewings and follow-ups will appear here.')
-            :activity.slice(0,12).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}</section>
-        </div></>}
+            :activity.slice(0,10).map((e:any,i:number)=><div className='item' key={i}><div className='who'><b>{e.text}</b><div className='meta'>{new Date(e.at).toLocaleString('en-GB',{timeZone:tz})}</div></div><button className='btn btn-ghost btn-sm' onClick={()=>go(e.tab)}>Open</button></div>)}</section>
+        </div>
+        {agency&&!checklist.complete&&<details className='panel getting-started'><summary>Getting started · {checklist.done}/{checklist.total} done · {checklist.percent}%</summary>
+        <p className='meta-note'>Progress reflects your actual saved records — no sample data. <a href='/onboarding'>Resume guided setup</a></p>
+        <ul className='checklist'>{checklist.steps.map((s:any)=><li key={s.id} className={s.done?'done':''}><span className='mark' aria-hidden='true'>{s.done?'✓':'○'}</span><div className='who'><b>{s.label}</b><div className='meta'>{s.done?'Done':s.hint}</div></div>{!s.done&&<button className='btn btn-ghost btn-sm' onClick={()=>go(s.tab)}>Open</button>}</li>)}</ul></details>}
+      </div>}
 
       {tab==='overview'&&<section className='panel' aria-label='Smart follow-up recommendations'><div className='panel-head'><h2>Smart follow-ups</h2><span className='pill pill-hot'>{smartRecs.length}</span></div>
         <p className='meta-note'>Rule-based recommendations from your real CRM records — works without AI credits. AI drafts are editable and never auto-sent.</p>
