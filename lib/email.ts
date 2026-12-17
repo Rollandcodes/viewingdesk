@@ -2,7 +2,7 @@
 // caller falls back to manual delivery (copy invite link). Never log the
 // message body — invitation emails contain a single-use token link.
 export async function emailAlert(to:string,subject:string,text:string){
- const key=process.env.RESEND_API_KEY, from=process.env.ALERT_FROM_EMAIL;
+ const key=process.env.RESEND_API_KEY||process.env.RESEND_KEY, from=process.env.ALERT_FROM_EMAIL||process.env.RESEND_FROM_EMAIL||'ViewingDesk <onboarding@resend.dev>';
  if(!key||!from) return {stub:true,ok:false,configured:false};
  try{
   const r=await fetch('https://api.resend.com/emails',{method:'POST',
